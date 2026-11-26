@@ -121,6 +121,60 @@ def encode_normals(normals: np.ndarray) -> np.ndarray:
     return np.clip((normals + 1.0) * 127.5, 0, 255).astype(np.uint8)
 
 
+def edge_image(
+    instance_ids: np.ndarray,
+    depth: np.ndarray | None = None,
+    normals: np.ndarray | None = None,
+    crease_angle: float = 30.0,
+    depth_jump: float = 0.02,
+) -> np.ndarray:
+    """Geometry edges of a rendered frame as uint8, 255 = edge [H, W].
+
+    An edge lies between two neighbouring pixels of different instances, where the depth jumps (occlusions, holes,
+    steps) or where the surface normals bend sharply (creases such as bosses, chamfers and flat faces). Material,
+    texture and reflections play no part, unlike Canny on the rgb render.
+
+    Args:
+        instance_ids: Renderer instance ids [H, W].
+        depth: Distance to the image plane [m], [H, W]; 0, inf or nan = no surface.
+        normals: Surface normals in any fixed frame [H, W, 3]; zero length = no surface.
+        crease_angle: Smallest angle between neighbouring normals that counts as a crease [deg].
+        depth_jump: Smallest depth difference between neighbours, relative to the nearer one, that counts as a step.
+    """
+    ids = np.asarray(instance_ids)
+    edge = np.zeros(ids.shape, dtype=bool)
+
+    def mark(diff_x: np.ndarray, diff_y: np.ndarray):
+        edge[:, 1:] |= diff_x
+        edge[1:, :] |= diff_y
+
+    mark(ids[:, 1:] != ids[:, :-1], ids[1:, :] != ids[:-1, :])
+    if depth is not None:
+        d = np.asarray(depth, dtype=np.float64)
+        d = np.where(np.isfinite(d) & (d > 0), d, 0.0)
+
+        def jump(a, b):
+            near = np.minimum(a, b)
+            return (near > 0) & (np.abs(a - b) > depth_jump * near)
+
+        mark(jump(d[:, 1:], d[:, :-1]), jump(d[1:, :], d[:-1, :]))
+    if normals is not None:
+        n = np.nan_to_num(np.asarray(normals, dtype=np.float64)[..., :3])
+        length = np.linalg.norm(n, axis=-1)
+        n = n / np.maximum(length, 1e-9)[..., None]
+        valid = length > 0.5
+        cos_max = np.cos(np.radians(crease_angle))
+
+        def bend(a, b, va, vb):
+            return va & vb & ((a * b).sum(axis=-1) < cos_max)
+
+        mark(
+            bend(n[:, 1:], n[:, :-1], valid[:, 1:], valid[:, :-1]),
+            bend(n[1:, :], n[:-1, :], valid[1:, :], valid[:-1, :]),
+        )
+    return edge.astype(np.uint8) * 255
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # COCO
 

@@ -69,3 +69,27 @@ def test_build_coco(tmp_path):
     assert (tmp_path / "annotations" / "coco_rgb.json").exists()
     # frames without an image in a requested folder are skipped
     assert L.build_coco(tmp_path, ["rgb", "rgb_cosmos"])["images"][0]["source"] == "rgb"
+
+
+def test_edge_image_marks_geometry_not_smooth_surfaces():
+    h, w = 40, 60
+    ids = np.zeros((h, w), np.int64)
+    ids[:, 30:] = 2  # two parts side by side
+    depth = np.full((h, w), 1.0)
+    depth[10:20, 5:15] = 1.2  # a hole in part 0 (depth step of 20 %)
+    normals = np.zeros((h, w, 3))
+    normals[..., 2] = 1.0
+    normals[25:, :20] = [1.0, 0.0, 0.0]  # a 90 degree crease inside part 0
+    # part 2: a smooth curve, 1 degree between neighbouring columns, no crease
+    ang = np.radians(np.arange(30))
+    normals[:, 30:] = np.stack([np.sin(ang), np.zeros(30), np.cos(ang)], axis=-1)[None]
+    e = L.edge_image(ids, depth, normals, crease_angle=30.0, depth_jump=0.02) > 0
+    assert e[:, 30].all()  # boundary between the two instances
+    assert e[10, 5:15].all() and e[15, 5] and e[15, 15]  # outline of the hole
+    assert e[25, 0:20].all() and e[30, 20]  # the crease
+    assert not e[2:8, 32:58].any()  # smooth curve on part 2
+    assert not e[2:8, 18:28].any()  # flat area on part 0
+    # missing depth and zero normals (no surface) do not draw edges by themselves
+    depth[:, 40:] = 0.0
+    normals[:, 40:] = 0.0
+    assert not (L.edge_image(ids, depth, normals) > 0)[:, 41:].any()

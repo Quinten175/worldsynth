@@ -99,6 +99,22 @@ class GuiSettings:
     looks: int = 1
     prompt: str = ALL_LOOKS
     negative: str = "configs/cosmos/negative_prompt.json"
+    edge_weight: float = 1.0
+    """Cosmos control weights; they are relative to each other (Cosmos mixes the controls by weight), 0 = off."""
+    depth_weight: float = 0.5
+    seg_weight: float = 0.5
+    blur_weight: float = 0.0
+    """Blur control, computed by Cosmos from the render: keeps its layout and shading."""
+    blur_strength: str = "medium"
+    edge_source: str = "render"
+    """``render``: the dataset's geometry edges (no reflections); ``cosmos``: Canny on the rgb render."""
+    guidance: float = 3.0
+    """How hard Cosmos follows the prompt."""
+    control_guidance: float = 1.5
+    """How hard Cosmos follows the controls; above about 3 the parts look flat."""
+    first_frame: bool = False
+    """Keep the render as the first frame of each clip and generate the rest from it: keeps the part details, but
+    the look stays close to the render."""
     config_file: str = ""
     """Base YAML config; empty: ``configs/default.yaml``."""
     config_overrides: dict[str, str] = field(default_factory=dict)
@@ -286,6 +302,11 @@ def validate(s: GuiSettings, stages: tuple[str, ...] = STAGES, for_preview: bool
             errors.append("Enter the Spark host and user.")
     if s.parts_min > s.parts_max or s.clutter_min > s.clutter_max:
         errors.append("A minimum is larger than its maximum.")
+    if "prepare" in stages and not for_preview:
+        if max(s.edge_weight, s.depth_weight, s.seg_weight, s.blur_weight) <= 0:
+            errors.append("Cosmos needs at least one control with a weight above 0.")
+        if s.first_frame and s.source != "demos" and s.frames < 2:
+            errors.append("'First frame = render' needs clips of 2 or more frames (one frame would be the render).")
     if s.config_file and not Path(s.config_file).is_file():
         errors.append(f"Config file not found: {s.config_file}")
     try:
@@ -378,6 +399,12 @@ def pipeline_command(
     cmd += ["--spark", f"{s.spark_user}@{s.spark_host}", "--negative", str(negative or root / s.negative)]
     for p in prompts if prompts is not None else ([] if s.prompt == ALL_LOOKS else [root / s.prompt]):
         cmd += ["--prompts", str(p)]
+    cmd += ["--cosmos-edge", f"{s.edge_weight:g}", "--cosmos-depth", f"{s.depth_weight:g}"]
+    cmd += ["--cosmos-seg", f"{s.seg_weight:g}", "--cosmos-blur", f"{s.blur_weight:g}"]
+    cmd += ["--blur-strength", s.blur_strength, "--edge-source", s.edge_source]
+    cmd += ["--guidance", f"{s.guidance:g}", "--control-guidance", f"{s.control_guidance:g}"]
+    if s.first_frame:
+        cmd.append("--first-frame")
     if not s.clutter:
         cmd.append("--no-clutter")
     if s.source == "demos":

@@ -63,6 +63,7 @@ def test_frame_writer_outputs(tmp_path):
     raw = np.full((h, w), 3, dtype=np.int64)
     raw[box[1] : box[3], box[0] : box[2]] = 7
     obj = SceneObject(1, "cube", 1, "/World/Parts/part_000", "cube", v, f, v.min(0), v.max(0), t_world_obj)
+    edges = L.edge_image(raw)
     writer = FrameWriter(num_workers=2)
     label = writer.write(
         tmp_path,
@@ -75,6 +76,7 @@ def test_frame_writer_outputs(tmp_path):
         cam_usd,
         K,
         background_ids={"/World/Workcell/Table": 1001},
+        edges=edges,
     )
     writer.close()
     (o,) = label["objects"]
@@ -90,3 +92,5 @@ def test_frame_writer_outputs(tmp_path):
     assert (L.rle_decode(o["mask_rle"]) == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
+    np.testing.assert_array_equal(cv2.imread(str(tmp_path / "edges" / "000000.png"), cv2.IMREAD_UNCHANGED), edges)
+    assert label["files"]["edges"] == "edges/000000.png"

@@ -341,6 +341,7 @@ Per clip (all ranges in the config):
     instance/000000.png        uint16, per-clip instance_id of the parts, 0 = background
     semantic/000000.png        uint8, class_id, 0 = background
     segmentation/000000.png    uint16, whole scene (parts, scene objects 1000+, clutter 2000+); Cosmos seg control
+    edges/000000.png           uint8, 255 = geometry edge (outlines, depth steps, creases); Cosmos edge control
     labels/000000.json         per frame: camera K and T_world_cam, and per object:
                                class, bbox_2d, bbox_2d_amodal, mask_rle, pixel_area, visible_fraction,
                                truncation, ignore, pose (T_cam_obj, position, quaternion_wxyz, T_world_obj),
@@ -494,8 +495,12 @@ ignored once the built-in defaults have set a negative prompt, and it is resolve
   when the clip has clutter, a subject names it as everyday non-metal items (cube = cardboard box, cylinder = plastic
   cup, sphere = rubber ball, cone = plastic traffic cone) so Cosmos does not turn it into part-like metal objects.
   Clips are spread round-robin over the looks; `--looks 3` renders every clip in every look.
-- **Controls:** edge (computed by Cosmos from the video, weight 1.0), depth (near = bright) and segmentation (random
-  color per segment) from the render (weight 0.5 each); see `scripts/cosmos_prepare.py`.
+- **Controls:** edge (weight 1.0), depth (near = bright) and segmentation (random color per segment) from the render
+  (weight 0.5 each); see `scripts/cosmos_prepare.py`. The edges are the clip's `edges` images: instance outlines,
+  depth steps and surface creases computed from the rendered depth and normals (`dataset.edge_crease_angle`,
+  `dataset.edge_depth_jump`), so reflections on shiny parts do not turn into edges and the details inside a part
+  (bosses, holes, flat faces) do. Datasets without `edges` (older ones, recorded demos) or
+  `cosmos_prepare.py --edge_source cosmos` let Cosmos compute Canny edges from the rgb video instead.
 - **Speed** on the Spark, 61-frame clip, 50 steps, edge + depth + seg:
 
   | Resolution (16:9) | Output | Time per step | Per clip |

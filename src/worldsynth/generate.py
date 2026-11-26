@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from . import cad
+from . import labels as L
 from . import randomize as R
 from .config import DatasetCfg, WorldSynthCfg
 from .labels import build_coco
@@ -91,9 +92,12 @@ class Capture:
             raise ValueError(f"dataset.renderer must be realtime or pathtracing, got {ds.renderer!r}")
         self.rp = rep.create.render_product(CAMERA_PATH, tuple(ds.resolution))
         names = {"rgb": "rgb", "instance": "instance_segmentation"}
-        if "depth" in ds.annotations:
+        self.want = set(ds.annotations)
+        self.edge_params = (ds.edge_crease_angle, ds.edge_depth_jump)
+        # edges are computed from depth and normals, so those are rendered for them even when not saved
+        if self.want & {"depth", "edges"}:
             names["depth"] = "distance_to_image_plane"
-        if "normals" in ds.annotations:
+        if self.want & {"normals", "edges"}:
             names["normals"] = "normals"
         self.annotators = {}
         for key, anno in names.items():
@@ -112,11 +116,14 @@ class Capture:
         out["instance_paths"] = {
             int(k): v for k, v in inst["info"]["idToLabels"].items() if isinstance(v, str) and v.startswith("/")
         }
-        out["depth"] = np.asarray(self.annotators["depth"].get_data()) if "depth" in self.annotators else None
-        if "normals" in self.annotators:
-            out["normals"] = np.asarray(self.annotators["normals"].get_data())[..., :3]
-        else:
-            out["normals"] = None
+        depth = np.asarray(self.annotators["depth"].get_data()) if "depth" in self.annotators else None
+        normals = np.asarray(self.annotators["normals"].get_data())[..., :3] if "normals" in self.annotators else None
+        out["edges"] = None
+        if "edges" in self.want:
+            crease, jump = self.edge_params
+            out["edges"] = L.edge_image(out["instance"], depth, normals, crease_angle=crease, depth_jump=jump)
+        out["depth"] = depth if "depth" in self.want else None
+        out["normals"] = normals if "normals" in self.want else None
         return out
 
 
@@ -295,6 +302,7 @@ def run(cfg: WorldSynthCfg):
             "segmentation": "segmentation/*.png uint16, whole scene: parts = instance_id, surfaces 1000+, "
             "clutter 2000+",
             "normals": "normals/*.png RGB = (n + 1) / 2 * 255, camera frame",
+            "edges": "edges/*.png uint8, 255 = geometry edge (part outlines and surface creases), 0 = none",
             "bbox_2d": "[x_min, y_min, x_max, y_max] in pixels, max exclusive",
         },
         "coco_segmentation": cfg.dataset.coco_segmentation,
@@ -353,6 +361,7 @@ def run(cfg: WorldSynthCfg):
                 t_cam,
                 k,
                 normals_world=data["normals"],
+                edges=data["edges"],
                 background_ids=background if "segmentation" in ds.annotations else None,
                 min_visible_fraction=ds.min_visible_fraction,
             )

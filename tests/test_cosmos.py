@@ -33,14 +33,16 @@ def test_depth_control_near_is_bright_and_consistent():
     assert b[0, 0, 0] == 0
 
 
-def test_prepare_writes_specs(tmp_path):
+def _dataset(tmp_path):
+    """A one-clip dataset with 3 frames, rendered edges and a look prompt."""
     ds = tmp_path / "ds"
     clip = ds / "clips" / "clip_0000"
-    for d in ("rgb", "depth", "segmentation"):
+    for d in ("rgb", "depth", "segmentation", "edges"):
         (clip / d).mkdir(parents=True)
     img, seg = _scene()
     for i in range(3):
         cv2.imwrite(str(clip / "rgb" / f"{i:06d}.png"), img)
+        cv2.imwrite(str(clip / "edges" / f"{i:06d}.png"), (seg > 0).astype(np.uint8) * 255)
         cv2.imwrite(str(clip / "depth" / f"{i:06d}.png"), np.full((120, 160), 800, np.uint16))
         cv2.imwrite(str(clip / "segmentation" / f"{i:06d}.png"), seg)
     (clip / "clip.json").write_text(
@@ -56,10 +58,17 @@ def test_prepare_writes_specs(tmp_path):
     )
     prompt = tmp_path / "look.json"
     prompt.write_text(json.dumps({"subjects": [{"description": "Parts ({parts}) on a bench"}]}))
+    return ds, prompt
+
+
+def test_prepare_writes_specs(tmp_path):
+    ds, prompt = _dataset(tmp_path)
     manifest = cosmos.prepare(ds, tmp_path / "batch", [prompt], None, remote_dir="/remote/batch")
     (job,) = manifest["jobs"]
     spec = json.loads((tmp_path / "batch" / "specs" / f"{job['name']}.json").read_text())
     assert spec["num_frames"] == 3 and spec["fps"] == 20
+    assert spec["num_video_frames_per_chunk"] == 5  # not 121: Cosmos would generate and pay for the whole chunk
+    assert [cosmos.chunk_frames(n) for n in (1, 2, 5, 6, 61, 121)] == [1, 5, 5, 9, 61, 121]
     assert spec["depth"]["control_path"] == "/remote/batch/inputs/clip_0000/depth.mp4"
     assert spec["vision_path"] == "/remote/batch/inputs/clip_0000/vision.mp4"
     written = json.loads((tmp_path / "batch" / "prompts" / f"{job['name']}.json").read_text())
@@ -67,6 +76,13 @@ def test_prepare_writes_specs(tmp_path):
     assert written["subjects"][0]["description"] == "Parts (flange plate) on a bench"
     assert written["subjects"][1]["description"].endswith("2 small cardboard boxes, 1 rubber ball")
     assert len(cosmos.read_video(tmp_path / "batch" / "inputs" / "clip_0000" / "seg.mp4")) == 3
+    # rendered geometry edges replace the Canny edges Cosmos would compute from the rgb render
+    assert spec["edge"] == {"weight": 1.0, "control_path": "/remote/batch/inputs/clip_0000/edge.mp4"}
+    assert len(cosmos.read_video(tmp_path / "batch" / "inputs" / "clip_0000" / "edge.mp4")) == 3
+    cosmos.prepare(ds, tmp_path / "canny", [prompt], None, remote_dir="/r", rendered_edges=False)
+    spec = json.loads(next((tmp_path / "canny" / "specs").glob("*.json")).read_text())
+    assert spec["edge"] == {"weight": 1.0, "preset_edge_threshold": "medium"}
+    assert not (tmp_path / "canny" / "inputs" / "clip_0000" / "edge.mp4").exists()
 
 
 def test_clutter_subject_only_when_clutter_exists():
@@ -81,3 +97,48 @@ def test_aspect_mismatch_is_refused():
     cosmos.check_aspect((1200, 720), (320, 192))
     with pytest.raises(ValueError, match="1248x720"):
         cosmos.check_aspect((1280, 720), (832, 480))
+
+
+def test_import_single_frame_output(tmp_path):
+    """Single-frame Cosmos jobs write vision.jpg instead of vision.mp4."""
+    ds = tmp_path / "ds"
+    clip = ds / "clips" / "clip_0000"
+    for d in ("rgb", "instance"):
+        (clip / d).mkdir(parents=True)
+    img, seg = _scene()
+    cv2.imwrite(str(clip / "rgb" / "000000.png"), img)
+    cv2.imwrite(str(clip / "instance" / "000000.png"), seg)
+    batch = tmp_path / "batch"
+    batch.mkdir()
+    job = {"name": "b__clip_0000__look", "clip": "clip_0000", "prompt": "look", "num_frames": 1}
+    (batch / "manifest.json").write_text(json.dumps({"jobs": [job]}))
+    out = tmp_path / "results" / job["name"]
+    out.mkdir(parents=True)
+    # Cosmos output size for 256 16:9 has the aspect of 160x96; the dataset here is 160x120, so render one to match
+    cv2.imwrite(str(clip / "rgb" / "000000.png"), cv2.resize(img, (160, 96)))
+    cv2.imwrite(str(clip / "instance" / "000000.png"), cv2.resize(seg, (160, 96), interpolation=cv2.INTER_NEAREST))
+    cv2.imwrite(str(out / "vision.jpg"), cv2.resize(img, (320, 192)), [cv2.IMWRITE_JPEG_QUALITY, 98])
+    assert cosmos.find_output(out) == out / "vision.jpg"
+    report = cosmos.import_results(ds, batch, tmp_path / "results")
+    assert report["jobs"][0]["status"] == "imported"
+    assert (clip / "rgb_cosmos" / "000000.png").exists()
+
+
+def test_prepare_cli_cosmos_settings(tmp_path):
+    """The GUI's Cosmos controls reach the spec through scripts/cosmos_prepare.py."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    ds, prompt = _dataset(tmp_path)
+    script = Path(__file__).parents[1] / "scripts" / "cosmos_prepare.py"
+    args = ["--seg", "0", "--blur", "0.4", "--blur_strength", "low", "--guidance", "4.5", "--control_guidance", "2"]
+    subprocess.run(
+        [sys.executable, str(script), str(ds), "--out", str(tmp_path / "b"), "--prompts", str(prompt), "--first_frame",
+         "--resolution", "480", *args],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    spec = json.loads(next((tmp_path / "b" / "specs").glob("*.json")).read_text())
+    assert spec["blur"] == {"weight": 0.4, "preset_blur_strength": "low"}
+    assert "seg" not in spec and spec["guidance"] == 4.5 and spec["control_guidance"] == 2.0
+    assert spec["num_first_chunk_conditional_frames"] == 1

@@ -50,6 +50,16 @@ def test_pipeline_command_with_scene_camera_and_folders(tmp_path):
     sets = _sets(cmd)
     assert "camera.azimuth_sweep=[-12, 12]" in sets and "camera.elevation_sweep=[-4, 4]" in sets
     assert "randomization.clutter.count=[2, 5]" in sets
+    # Cosmos controls: defaults, then every setting reaches its option
+    assert "--cosmos-edge 1 --cosmos-depth 0.5 --cosmos-seg 0.5 --cosmos-blur 0" in joined
+    assert "--edge-source render" in joined and "--first-frame" not in cmd
+    s = _settings(
+        tmp_path, edge_weight=0.8, depth_weight=1.0, seg_weight=0, blur_weight=0.4, blur_strength="low",
+        edge_source="cosmos", guidance=4.5, control_guidance=2.0, first_frame=True,
+    )  # fmt: skip
+    joined = " ".join(gui.pipeline_command(s, tmp_path / "run.yaml", tmp_path))
+    assert "--cosmos-edge 0.8 --cosmos-depth 1 --cosmos-seg 0 --cosmos-blur 0.4 --blur-strength low" in joined
+    assert "--edge-source cosmos --guidance 4.5 --control-guidance 2 --first-frame" in joined
 
 
 def test_default_folders_follow_run_name(tmp_path):
@@ -96,6 +106,10 @@ def test_validate(tmp_path):
     # later steps do not need the CAD folder any more
     assert gui.validate(_settings(tmp_path, cad_dir="/no/such/dir"), ("send", "fetch")) == []
     assert gui.validate(_settings(tmp_path, name="bad name"), for_preview=True) == []
+    no_controls = _settings(tmp_path, edge_weight=0, depth_weight=0, seg_weight=0)
+    assert gui.validate(no_controls) and gui.validate(no_controls, ("generate",)) == []
+    assert gui.validate(_settings(tmp_path, first_frame=True, frames=1))  # frame 0 would be the whole clip
+    assert gui.validate(_settings(tmp_path, first_frame=True, frames=5)) == []
 
 
 def test_ssh_env_passes_password_only_through_askpass(tmp_path, monkeypatch):
@@ -195,6 +209,8 @@ def test_qt_window_round_trips_settings(tmp_path, monkeypatch):
         class_from="folder", scene_parts_mode="keep", scene_lights_only=False, camera_azimuth=7.5, name="r2",
         clips=4, frames=31, clutter=False, resolution="480", steps=30, looks=2,
         prompt="configs/cosmos/prompts/machine_shop.json", config_overrides={"dataset.fps": "15"},
+        edge_weight=0.8, depth_weight=1.0, seg_weight=0.25, blur_weight=0.4, blur_strength="low",
+        edge_source="cosmos", guidance=4.5, control_guidance=2.25, first_frame=True,
     )  # fmt: skip
     win.apply_settings(s)
     assert win.settings() == s  # every field reaches a widget and comes back unchanged

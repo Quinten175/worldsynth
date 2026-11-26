@@ -131,6 +131,7 @@ class FrameWriter:
         normals_world: np.ndarray | None = None,
         background_ids: dict[str, int] | None = None,
         min_visible_fraction: float = 0.05,
+        edges: np.ndarray | None = None,
     ) -> dict:
         """Write all outputs of one frame and return its label dict.
 
@@ -142,6 +143,7 @@ class FrameWriter:
             normals_world: World-frame normals [H, W, 3].
             background_ids: Segmentation ids of labelled non-part prims; when given, a whole-scene
                 ``segmentation`` map is written as well.
+            edges: Geometry edge image [H, W], uint8 with 255 = edge (see :func:`labels.edge_image`).
         """
         h, w = rgb.shape[:2]
         name = f"{frame:06d}"
@@ -169,6 +171,8 @@ class FrameWriter:
         self._imwrite(clip_dir / "semantic" / f"{name}.png", class_of[instance])
         if depth is not None:
             self._imwrite(clip_dir / "depth" / f"{name}.png", L.encode_depth_mm(depth))
+        if edges is not None:
+            self._imwrite(clip_dir / "edges" / f"{name}.png", edges)
 
         t_world_cam = t_world_cam_usd @ USD_TO_CV
         t_cam_world = np.linalg.inv(t_world_cam)
@@ -230,6 +234,7 @@ class FrameWriter:
                 "semantic": f"semantic/{name}.png",
                 "segmentation": f"segmentation/{name}.png" if background_ids is not None else None,
                 "normals": f"normals/{name}.png" if normals_world is not None else None,
+                "edges": f"edges/{name}.png" if edges is not None else None,
             },
             "camera": {"K": k.tolist(), "T_world_cam": t_world_cam.tolist()},
             "objects": objs,

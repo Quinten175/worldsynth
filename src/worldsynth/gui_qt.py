@@ -156,6 +156,15 @@ def spin(lo: int, hi: int, width: int = 70) -> QSpinBox:
     return s
 
 
+def dspin(lo: float, hi: float, step: float = 0.1, decimals: int = 2, width: int = 70) -> QDoubleSpinBox:
+    s = QDoubleSpinBox()
+    s.setRange(lo, hi)
+    s.setSingleStep(step)
+    s.setDecimals(decimals)
+    s.setFixedWidth(width)
+    return s
+
+
 class ImageView(QWidget):
     """Shows a BGR image scaled to fit, keeping its aspect ratio."""
 
@@ -533,6 +542,22 @@ class MainWindow(QMainWindow):
         f.addRow("Looks used", self.bind("prompt", self.look_box))
         f.addRow("Negative", self.bind("negative", self.negative_box))
         f.addRow("", label("edit the prompt texts on the Prompts tab"))
+
+        f = self.section("Cosmos controls")
+        f.addRow("Weights", hbox("edge", self.bind("edge_weight", dspin(0, 2)), "depth",
+                                 self.bind("depth_weight", dspin(0, 2)), "seg", self.bind("seg_weight", dspin(0, 2)),
+                                 "blur", self.bind("blur_weight", dspin(0, 2))))  # fmt: skip
+        f.addRow("", label("relative to each other; 0 turns a control off"))
+        f.addRow("Edges from", self.radios("edge_source", [("render", "render geometry (no reflections)"),
+                                                           ("cosmos", "Canny on the rgb render")]))  # fmt: skip
+        self.blur_box = QComboBox()
+        self.blur_box.addItems(["very_low", "low", "medium", "high", "very_high"])
+        f.addRow("Blur strength", hbox(self.bind("blur_strength", self.blur_box), "lower keeps more detail"))
+        f.addRow("Guidance", hbox("prompt", self.bind("guidance", dspin(1, 10, 0.5, 1)), "controls",
+                                  self.bind("control_guidance", dspin(1, 5, 0.25)),
+                                  "(controls above ~3 look flat)"))  # fmt: skip
+        f.addRow("First frame", self.bind("first_frame", QCheckBox("keep the render as frame 0 of each clip")))
+        f.addRow("", label("keeps the part details, but the look stays close to the render; needs 2+ frames"))
 
         f = self.section("Spark (runs Cosmos)")
         f.addRow("Host / IP", self.bind("spark_host", QLineEdit()))

@@ -18,6 +18,16 @@
 #   --looks N          prompts (looks) per clip (default 1)
 #   --prompts FILES    Cosmos look prompts, repeatable or a folder (default configs/cosmos/prompts)
 #   --negative FILE    Cosmos negative prompt (default configs/cosmos/negative_prompt.json)
+#   --cosmos-edge W    edge control weight (default 1.0, 0 = off); the weights are relative to each other
+#   --cosmos-depth W   depth control weight (default 0.5, 0 = off)
+#   --cosmos-seg W     segmentation control weight (default 0.5, 0 = off)
+#   --cosmos-blur W    blur control weight, Cosmos blurs the render (default 0 = off)
+#   --blur-strength S  very_low|low|medium|high|very_high (default medium; lower keeps more detail)
+#   --edge-source S    render: the dataset's geometry edges (default) | cosmos: Canny on the rgb render
+#   --guidance G       how hard Cosmos follows the prompt (default 3.0)
+#   --control-guidance G  how hard Cosmos follows the controls (default 1.5; above ~3 looks flat)
+#   --first-frame      keep the render as the first frame and generate the rest from it (keeps the part details,
+#                      but the look stays close to the render; needs clips of more than one frame)
 #   --no-clutter       render without clutter
 #   --units U          CAD units: auto|mm|m|cm|inch (default auto; unit-less STL > 2 units is taken as mm)
 #   --class-from M     file (class = file name, default) | folder (class = parent folder)
@@ -74,6 +84,8 @@ EXTRA=() PROMPTS=() NEGATIVE=$ROOT/configs/cosmos/negative_prompt.json
 DEMOS="" DEMO_CAMERAS=scene_cam,wrist_cam MAX_DEMOS="" SEG_NAMES="" DEMOS_OUT="" KEEP_MISSING=""
 CONVERT_SCRIPT="" CONVERT_PY="" CONVERT_OUT="" CONVERT_ARGS="" COSMOS_ONLY=false CONVERT_OVERWRITE=""
 STAGES="" SCENE_ARGS=() SCENE_PARTS="" CONFIG=$ROOT/configs/default.yaml DATASET="" BATCH=""
+W_EDGE=1.0 W_DEPTH=0.5 W_SEG=0.5 W_BLUR=0 BLUR_STRENGTH=medium EDGE_SOURCE=render GUIDANCE=3.0 CONTROL_GUIDANCE=1.5
+FIRST_FRAME=""
 while [[ $# -gt 0 ]]; do
   case $1 in
     --cad) CAD=$(realpath "$2"); shift 2 ;;
@@ -88,6 +100,15 @@ while [[ $# -gt 0 ]]; do
     --looks) LOOKS=$2; shift 2 ;;
     --prompts) if [[ -d $2 ]]; then PROMPTS+=("$(realpath "$2")"/*.json); else PROMPTS+=("$(realpath "$2")"); fi; shift 2 ;;
     --negative) NEGATIVE=$(realpath "$2"); shift 2 ;;
+    --cosmos-edge) W_EDGE=$2; shift 2 ;;
+    --cosmos-depth) W_DEPTH=$2; shift 2 ;;
+    --cosmos-seg) W_SEG=$2; shift 2 ;;
+    --cosmos-blur) W_BLUR=$2; shift 2 ;;
+    --blur-strength) BLUR_STRENGTH=$2; shift 2 ;;
+    --edge-source) EDGE_SOURCE=$2; shift 2 ;;
+    --guidance) GUIDANCE=$2; shift 2 ;;
+    --control-guidance) CONTROL_GUIDANCE=$2; shift 2 ;;
+    --first-frame) FIRST_FRAME=--first_frame; shift ;;
     --no-clutter) CLUTTER=false; shift ;;
     --units) UNITS=$2; shift 2 ;;
     --class-from) CLASS_FROM=$2; shift 2 ;;
@@ -177,10 +198,13 @@ fi
 if want prepare; then
   [[ -f $DATASET/dataset.json ]] || { echo "no dataset in $DATASET (run the generate step first)"; exit 1; }
   step "prepare: Cosmos batch ($RES, $STEPS steps, $LOOKS look(s) per clip) in $BATCH"
+  echo "controls: edge $W_EDGE ($EDGE_SOURCE), depth $W_DEPTH, seg $W_SEG, blur $W_BLUR ($BLUR_STRENGTH); guidance $GUIDANCE, control guidance $CONTROL_GUIDANCE${FIRST_FRAME:+, first frame = render}"
   "$PY" "$ROOT/scripts/cosmos_prepare.py" "$DATASET" --out "$BATCH" --remote_dir "$REMOTE_BATCH" \
     --resolution "$RES" --num_steps "$STEPS" --variants_per_clip "$LOOKS" --negative_prompt "$NEGATIVE" \
-    --job_prefix "$JOB_PREFIX" ${PROMPTS[@]+--prompts "${PROMPTS[@]}"}
-  echo "Cosmos input videos: $BATCH/inputs/<clip>/{vision,depth,seg}.mp4"
+    --job_prefix "$JOB_PREFIX" ${PROMPTS[@]+--prompts "${PROMPTS[@]}"} \
+    --edge "$W_EDGE" --depth "$W_DEPTH" --seg "$W_SEG" --blur "$W_BLUR" --blur_strength "$BLUR_STRENGTH" \
+    --edge_source "$EDGE_SOURCE" --guidance "$GUIDANCE" --control_guidance "$CONTROL_GUIDANCE" $FIRST_FRAME
+  echo "Cosmos input videos: $BATCH/inputs/<clip>/{vision,depth,seg,edge}.mp4 (edge if rendered)"
 fi
 
 # 3. send: upload and start Cosmos on the Spark ------------------------------------------------------------------------
@@ -213,7 +237,7 @@ if want fetch; then
       echo "Cosmos is not running for this batch and has not finished; run the send step (log: $SPARK:$REMOTE_BATCH.log)"
       exit 1
     fi
-    DONE=$("${SSH[@]}" "ls -d $REMOTE_OUTPUTS/${JOB_PREFIX}__*/vision.mp4 2>/dev/null | wc -l")
+    DONE=$("${SSH[@]}" "ls -d $REMOTE_OUTPUTS/${JOB_PREFIX}__*/vision.{mp4,jpg} 2>/dev/null | wc -l")
     NOW=$("${SSH[@]}" "tail -qn1 $REMOTE_BATCH.log; ls -t ~/cosmos-work/run_${JOB_PREFIX}__*.log 2>/dev/null | grep -v _mem.log | head -1 \
       | xargs -r grep -ho '[0-9]*/[0-9]* \[[^]]*\]' | tail -1" | tr '\n' ' ' || true)
     MSG="jobs done $DONE/$TOTAL, current: ${NOW:-starting}"

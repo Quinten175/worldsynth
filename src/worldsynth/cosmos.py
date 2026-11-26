@@ -114,6 +114,28 @@ def read_video(path: Path) -> list[np.ndarray]:
     return [np.asarray(f)[..., :3] for f in imageio.mimread(path, memtest=False)]
 
 
+def chunk_frames(num_frames: int) -> int:
+    """Smallest Cosmos chunk length (4k + 1 frames, from the video tokenizer's 4x time compression) that holds
+    ``num_frames``."""
+    return 4 * max(0, -(-(num_frames - 1) // 4)) + 1
+
+
+OUTPUT_NAMES = ("vision.mp4", "vision.jpg")
+"""Generated output of a Cosmos job: a video, or an image for single-frame jobs."""
+
+
+def find_output(job_dir: Path) -> Path | None:
+    """The generated video or image in a Cosmos job's output folder, or None if the job has none yet."""
+    return next((job_dir / n for n in OUTPUT_NAMES if (job_dir / n).exists()), None)
+
+
+def read_output(path: Path) -> list[np.ndarray]:
+    """RGB frames of a Cosmos output (see :func:`find_output`)."""
+    if path.suffix == ".mp4":
+        return read_video(path)
+    return [cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)]
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # prompts
 
@@ -182,12 +204,13 @@ def prepare(
     video_size: tuple[int, int] | None = None,
     seed: int = 0,
     job_prefix: str | None = None,
+    rendered_edges: bool = True,
 ) -> dict:
     """Write a self-contained Cosmos batch folder for the clips of a dataset.
 
     Layout::
 
-        <out_dir>/inputs/<clip>/{vision,depth,seg}.mp4
+        <out_dir>/inputs/<clip>/{vision,depth,seg,edge}.mp4
         <out_dir>/prompts/<job>.json   (the look plus the clip's clutter)
         <out_dir>/specs/<job>.json     (job = <job_prefix>__<clip>__<prompt>)
         <out_dir>/manifest.json
@@ -197,11 +220,15 @@ def prepare(
         remote_dir: Absolute path of ``out_dir`` on the machine that runs Cosmos; spec paths point there.
             Defaults to ``out_dir`` itself (running Cosmos on this machine).
         variants_per_clip: Number of different prompts per clip, each giving its own image set.
-        controls: Control name to settings; defaults to :data:`DEFAULT_CONTROLS`. ``edge`` is computed by Cosmos
-            from the vision video, ``depth`` and ``seg`` are rendered by WorldSynth.
+        controls: Control name to settings; defaults to :data:`DEFAULT_CONTROLS`. ``depth`` and ``seg`` are
+            rendered by WorldSynth; ``edge`` too when the clip has ``edges`` images (see ``rendered_edges``),
+            otherwise Cosmos computes it with Canny on the vision video. Other controls (e.g. ``blur``) are
+            computed by Cosmos.
         video_size: Optional (width, height) to downscale the uploaded videos (e.g. the Cosmos output size).
         job_prefix: Start of every job name, unique per batch because all jobs share one Cosmos outputs folder.
             Defaults to the name of ``out_dir``.
+        rendered_edges: Use the clip's rendered geometry edges (``edges`` annotation) for the edge control when
+            they exist. False always lets Cosmos compute edges from the rgb render, reflections included.
     """
     dataset_dir, out_dir = Path(dataset_dir), Path(out_dir)
     meta = json.loads((dataset_dir / "dataset.json").read_text())
@@ -257,6 +284,11 @@ def prepare(
                 continue
             video = depth_to_control(images) if ctrl == "depth" else segmentation_to_control(images, seed)
             write_video(inputs / f"{ctrl}.mp4", video, fps, video_size)
+        edge_paths = [clip_dir / "edges" / f.name for f in frames]
+        clip_edges = rendered_edges and "edge" in clip_controls and all(p.exists() for p in edge_paths)
+        if clip_edges:
+            edge_images = [cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) for p in edge_paths]
+            write_video(inputs / "edge.mp4", [np.repeat(e[..., None], 3, axis=2) for e in edge_images], fps, video_size)
 
         # round-robin over the looks so every prompt gets about the same number of clips; clips of one group
         # (e.g. the cameras of one recorded demo) get the same look so their views match
@@ -269,6 +301,9 @@ def prepare(
             name = f"{job_prefix or out_dir.name}__{clip_dir.name}__{prompt_name}"
             spec = {"name": name, **DEFAULT_SPEC, **(spec_overrides or {})}
             spec.update(num_frames=len(frames), fps=fps)
+            if len(frames) > 1 and "num_video_frames_per_chunk" not in (spec_overrides or {}):
+                # Cosmos generates whole chunks: a 121-frame chunk for a 5-frame clip costs as much as 121 frames
+                spec["num_video_frames_per_chunk"] = min(spec["num_video_frames_per_chunk"], chunk_frames(len(frames)))
             # one prompt per job: the look plus the clutter that is actually in this clip
             prompt = add_clutter_subject(prompts[prompt_name], clutter)
             (out_dir / "prompts").mkdir(parents=True, exist_ok=True)
@@ -277,8 +312,9 @@ def prepare(
             spec["vision_path"] = str(remote / "inputs" / clip_dir.name / "vision.mp4")
             for ctrl, settings in clip_controls.items():
                 spec[ctrl] = dict(settings)
-                if ctrl in ("depth", "seg"):
+                if ctrl in ("depth", "seg") or (ctrl == "edge" and clip_edges):
                     spec[ctrl]["control_path"] = str(remote / "inputs" / clip_dir.name / f"{ctrl}.mp4")
+                    spec[ctrl].pop("preset_edge_threshold", None)  # only used when Cosmos computes the edges
             if negative is not None:
                 # a negative_prompt_file is ignored once defaults set one, so embed it in the spec
                 spec["negative_prompt"] = json.dumps(negative)
@@ -287,7 +323,13 @@ def prepare(
             manifest["jobs"].append(
                 {"name": name, "clip": clip_dir.name, "prompt": prompt_name, "num_frames": len(frames)}
             )
-        logger.info("%s: %d frames, prompts %s", clip_dir.name, len(frames), list(chosen))
+        logger.info(
+            "%s: %d frames, prompts %s, edges from %s",
+            clip_dir.name,
+            len(frames),
+            list(chosen),
+            "the render" if clip_edges else "Cosmos",
+        )
 
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     script = out_dir / "run_batch.sh"
@@ -305,7 +347,7 @@ RUN=${{1:-$HOME/cosmos-work/run_transfer.sh}}
 OUT=${{COSMOS_ROOT:-$HOME/cosmos-work/cosmos}}/cookbooks/cosmos3/generator/transfer/outputs/Cosmos3-Nano
 for spec in {remote}/specs/*.json; do
   name=$(basename "$spec" .json)
-  if [ -f "$OUT/$name/vision.mp4" ]; then echo "skip $name"; continue; fi
+  if [ -f "$OUT/$name/vision.mp4" ] || [ -f "$OUT/$name/vision.jpg" ]; then echo "skip $name"; continue; fi
   echo "$(date +%T) $name"
   "$RUN" "$spec"
 done
@@ -351,7 +393,8 @@ def import_results(
     """Copy Cosmos outputs into the dataset as ``clips/<clip>/<image_dir>[_<prompt>]/`` next to the rendered images.
 
     Args:
-        results_dir: Folder with one ``<spec name>/vision.mp4`` per job (the Cosmos ``outputs/Cosmos3-Nano``).
+        results_dir: Folder with one ``<spec name>/vision.mp4`` per job (the Cosmos ``outputs/Cosmos3-Nano``);
+            single-frame jobs have ``vision.jpg`` instead.
         min_alignment: Jobs whose alignment ratio (generated / rendered, see :func:`alignment_score`) is below this
             are reported and not imported.
         score_every: Score every n-th frame (alignment scoring is the slow part).
@@ -367,15 +410,15 @@ def import_results(
     multi = max(prompts_per_clip.values(), default=1) > 1
     report = {"image_dirs": [], "jobs": []}
     for job in manifest["jobs"]:
-        video = results_dir / job["name"] / "vision.mp4"
+        video = find_output(results_dir / job["name"])
         entry = {"name": job["name"], "clip": job["clip"], "prompt": job["prompt"], "status": "missing"}
         report["jobs"].append(entry)
-        if not video.exists():
-            logger.warning("missing output %s", video)
+        if video is None:
+            logger.warning("missing output %s/vision.mp4", results_dir / job["name"])
             continue
         clip_dir = dataset_dir / "clips" / job["clip"]
         rendered = sorted((clip_dir / "rgb").glob("*.png"))
-        frames = read_video(video)
+        frames = read_output(video)
         h, w = cv2.imread(str(rendered[0])).shape[:2]
         entry["output_size"] = list(frames[0].shape[1::-1])
         entry["output_frames"] = len(frames)
