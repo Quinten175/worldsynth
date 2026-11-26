@@ -65,6 +65,12 @@ def main():
         default="render",
         help="render: the dataset's geometry edges (edges annotation) where present; cosmos: Canny on the rgb render.",
     )
+    parser.add_argument(
+        "--model",
+        default="Cosmos3-Nano",
+        choices=["Cosmos3-Nano", "Cosmos3-Nano-Sim-Transfer"],
+        help="Cosmos model; Sim-Transfer uses only the control with the highest weight.",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--job_prefix", default=None, help="Start of the job names (default: name of --out).")
     args = parser.parse_args()
@@ -108,6 +114,7 @@ def main():
         seed=args.seed,
         job_prefix=args.job_prefix,
         rendered_edges=args.edge_source == "render",
+        model=args.model,
     )
     print(f"{len(manifest['jobs'])} Cosmos jobs in {args.out} (run_batch.sh runs them all)")
 

@@ -495,6 +495,16 @@ ignored once the built-in defaults have set a negative prompt, and it is resolve
   when the clip has clutter, a subject names it as everyday non-metal items (cube = cardboard box, cylinder = plastic
   cup, sphere = rubber ball, cone = plastic traffic cone) so Cosmos does not turn it into part-like metal objects.
   Clips are spread round-robin over the looks; `--looks 3` renders every clip in every look.
+- **Model:** `Cosmos3-Nano-Sim-Transfer` (GUI default) or `Cosmos3-Nano` (default of `run_pipeline.sh` and
+  `cosmos_prepare.py`; GUI **Model**, `--cosmos-model`). Sim-Transfer is NVIDIA's
+  few-step model post-trained on simulator-rendered controls. Sim-Transfer runs at 480 only, uses one control (the
+  one with the highest weight), 4 steps and guidance 1, and needs the `cosmos-framework` checkout and its
+  environment on the Spark (`~/cosmos-work/cosmos-framework`, see `scripts/cosmos/run_transfer.sh`). Short clips
+  are padded to 5 frames (it is video-only) and the import keeps the real frames. On a pile of forged yokes it
+  kept the parts' shapes much better than Nano with the **depth** control (the GUI default: depth has the
+  highest weight); edge was softer, segmentation lost holes, blur kept the render's colors. Its guidance is
+  fixed at 1, so the prompt changes tone and lighting only mildly. Write prompts that name materials and
+  lighting, not shapes or counts ("wooden slats" makes Cosmos draw its own slats); the controls give the shapes.
 - **Controls:** edge (weight 1.0), depth (near = bright) and segmentation (random color per segment) from the render
   (weight 0.5 each); see `scripts/cosmos_prepare.py`. The edges are the clip's `edges` images: instance outlines,
   depth steps and surface creases computed from the rendered depth and normals (`dataset.edge_crease_angle`,

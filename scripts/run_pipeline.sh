@@ -18,6 +18,8 @@
 #   --looks N          prompts (looks) per clip (default 1)
 #   --prompts FILES    Cosmos look prompts, repeatable or a folder (default configs/cosmos/prompts)
 #   --negative FILE    Cosmos negative prompt (default configs/cosmos/negative_prompt.json)
+#   --cosmos-model M   Cosmos3-Nano (default) | Cosmos3-Nano-Sim-Transfer (480 only, uses one control: the one with
+#                      the highest weight; needs the cosmos-framework checkout on the Spark, see scripts/cosmos/)
 #   --cosmos-edge W    edge control weight (default 1.0, 0 = off); the weights are relative to each other
 #   --cosmos-depth W   depth control weight (default 0.5, 0 = off)
 #   --cosmos-seg W     segmentation control weight (default 0.5, 0 = off)
@@ -85,7 +87,7 @@ DEMOS="" DEMO_CAMERAS=scene_cam,wrist_cam MAX_DEMOS="" SEG_NAMES="" DEMOS_OUT=""
 CONVERT_SCRIPT="" CONVERT_PY="" CONVERT_OUT="" CONVERT_ARGS="" COSMOS_ONLY=false CONVERT_OVERWRITE=""
 STAGES="" SCENE_ARGS=() SCENE_PARTS="" CONFIG=$ROOT/configs/default.yaml DATASET="" BATCH=""
 W_EDGE=1.0 W_DEPTH=0.5 W_SEG=0.5 W_BLUR=0 BLUR_STRENGTH=medium EDGE_SOURCE=render GUIDANCE=3.0 CONTROL_GUIDANCE=1.5
-FIRST_FRAME=""
+FIRST_FRAME="" COSMOS_MODEL=Cosmos3-Nano
 while [[ $# -gt 0 ]]; do
   case $1 in
     --cad) CAD=$(realpath "$2"); shift 2 ;;
@@ -100,6 +102,7 @@ while [[ $# -gt 0 ]]; do
     --looks) LOOKS=$2; shift 2 ;;
     --prompts) if [[ -d $2 ]]; then PROMPTS+=("$(realpath "$2")"/*.json); else PROMPTS+=("$(realpath "$2")"); fi; shift 2 ;;
     --negative) NEGATIVE=$(realpath "$2"); shift 2 ;;
+    --cosmos-model) COSMOS_MODEL=$2; shift 2 ;;
     --cosmos-edge) W_EDGE=$2; shift 2 ;;
     --cosmos-depth) W_DEPTH=$2; shift 2 ;;
     --cosmos-seg) W_SEG=$2; shift 2 ;;
@@ -147,7 +150,7 @@ for st in ${STAGES//,/ }; do
 done
 want() { [[ ",$STAGES," == *",$1,"* ]]; }
 REMOTE_BASE=/home/${SPARK%%@*}/cosmos-work/worldsynth
-REMOTE_OUTPUTS=/home/${SPARK%%@*}/cosmos-work/cosmos/cookbooks/cosmos3/generator/transfer/outputs/Cosmos3-Nano
+REMOTE_OUTPUTS=/home/${SPARK%%@*}/cosmos-work/cosmos/cookbooks/cosmos3/generator/transfer/outputs/$COSMOS_MODEL
 case $RES in
   256) WIDTH=1200 ;;   # Cosmos 256 16:9 outputs 320x192 (square demo cameras use 1:1, 256x256)
   480) WIDTH=1248 ;;   # Cosmos 480 16:9 outputs 832x480
@@ -198,12 +201,14 @@ fi
 if want prepare; then
   [[ -f $DATASET/dataset.json ]] || { echo "no dataset in $DATASET (run the generate step first)"; exit 1; }
   step "prepare: Cosmos batch ($RES, $STEPS steps, $LOOKS look(s) per clip) in $BATCH"
+  echo "model: $COSMOS_MODEL"
   echo "controls: edge $W_EDGE ($EDGE_SOURCE), depth $W_DEPTH, seg $W_SEG, blur $W_BLUR ($BLUR_STRENGTH); guidance $GUIDANCE, control guidance $CONTROL_GUIDANCE${FIRST_FRAME:+, first frame = render}"
   "$PY" "$ROOT/scripts/cosmos_prepare.py" "$DATASET" --out "$BATCH" --remote_dir "$REMOTE_BATCH" \
     --resolution "$RES" --num_steps "$STEPS" --variants_per_clip "$LOOKS" --negative_prompt "$NEGATIVE" \
     --job_prefix "$JOB_PREFIX" ${PROMPTS[@]+--prompts "${PROMPTS[@]}"} \
     --edge "$W_EDGE" --depth "$W_DEPTH" --seg "$W_SEG" --blur "$W_BLUR" --blur_strength "$BLUR_STRENGTH" \
-    --edge_source "$EDGE_SOURCE" --guidance "$GUIDANCE" --control_guidance "$CONTROL_GUIDANCE" $FIRST_FRAME
+    --edge_source "$EDGE_SOURCE" --guidance "$GUIDANCE" --control_guidance "$CONTROL_GUIDANCE" $FIRST_FRAME \
+    --model "$COSMOS_MODEL"
   echo "Cosmos input videos: $BATCH/inputs/<clip>/{vision,depth,seg,edge}.mp4 (edge if rendered)"
 fi
 

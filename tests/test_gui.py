@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import yaml
@@ -51,7 +52,10 @@ def test_pipeline_command_with_scene_camera_and_folders(tmp_path):
     assert "camera.azimuth_sweep=[-12, 12]" in sets and "camera.elevation_sweep=[-4, 4]" in sets
     assert "randomization.clutter.count=[2, 5]" in sets
     # Cosmos controls: defaults, then every setting reaches its option
-    assert "--cosmos-edge 1 --cosmos-depth 0.5 --cosmos-seg 0.5 --cosmos-blur 0" in joined
+    # defaults: Sim-Transfer at 480 with depth as its one control (the best setup in the yoke tests)
+    assert "--res 480" in joined and "--cosmos-model Cosmos3-Nano-Sim-Transfer" in joined
+    assert "--cosmos-edge 0.5 --cosmos-depth 1 --cosmos-seg 0.5 --cosmos-blur 0" in joined
+    assert gui.single_control(s) == "depth"
     assert "--edge-source render" in joined and "--first-frame" not in cmd
     s = _settings(
         tmp_path, edge_weight=0.8, depth_weight=1.0, seg_weight=0, blur_weight=0.4, blur_strength="low",
@@ -60,6 +64,7 @@ def test_pipeline_command_with_scene_camera_and_folders(tmp_path):
     joined = " ".join(gui.pipeline_command(s, tmp_path / "run.yaml", tmp_path))
     assert "--cosmos-edge 0.8 --cosmos-depth 1 --cosmos-seg 0 --cosmos-blur 0.4 --blur-strength low" in joined
     assert "--edge-source cosmos --guidance 4.5 --control-guidance 2 --first-frame" in joined
+    assert " --cosmos-model Cosmos3-Nano-Sim-Transfer --cosmos-edge" in joined
 
 
 def test_default_folders_follow_run_name(tmp_path):
@@ -110,6 +115,14 @@ def test_validate(tmp_path):
     assert gui.validate(no_controls) and gui.validate(no_controls, ("generate",)) == []
     assert gui.validate(_settings(tmp_path, first_frame=True, frames=1))  # frame 0 would be the whole clip
     assert gui.validate(_settings(tmp_path, first_frame=True, frames=5)) == []
+    sim = _settings(tmp_path, cosmos_model="Cosmos3-Nano-Sim-Transfer", resolution="256")
+    assert gui.validate(sim) and gui.validate(dataclasses.replace(sim, resolution="480")) == []
+    assert "--cosmos-model Cosmos3-Nano-Sim-Transfer" in " ".join(gui.pipeline_command(sim, tmp_path / "c.yaml", tmp_path))
+    # the GUI names the single control Sim-Transfer will use, by the same rule as the prepare step
+    assert gui.single_control(sim) == "depth"
+    assert gui.single_control(_settings(tmp_path, cosmos_model="Cosmos3-Nano")) is None
+    assert gui.single_control(dataclasses.replace(sim, edge_weight=0.2, depth_weight=0.8)) == "depth"
+    assert "Sim-Transfer" in gui.connection_check_command(sim)[-1]
 
 
 def test_ssh_env_passes_password_only_through_askpass(tmp_path, monkeypatch):
@@ -194,7 +207,6 @@ def test_demos_source_command(tmp_path):
 
 
 def test_qt_window_round_trips_settings(tmp_path, monkeypatch):
-    import dataclasses
 
     import pytest
 
@@ -211,9 +223,11 @@ def test_qt_window_round_trips_settings(tmp_path, monkeypatch):
         prompt="configs/cosmos/prompts/machine_shop.json", config_overrides={"dataset.fps": "15"},
         edge_weight=0.8, depth_weight=1.0, seg_weight=0.25, blur_weight=0.4, blur_strength="low",
         edge_source="cosmos", guidance=4.5, control_guidance=2.25, first_frame=True,
+        cosmos_model="Cosmos3-Nano-Sim-Transfer",
     )  # fmt: skip
     win.apply_settings(s)
     assert win.settings() == s  # every field reaches a widget and comes back unchanged
+    assert "<b>depth</b>" in win.control_note.text()  # depth has the highest weight in s
     assert win.step_btns[4].isEnabled() and not win.sections["Scene"].isVisibleTo(win)
     win.apply_settings(dataclasses.replace(s, source="cad"))
     assert not win.step_btns[4].isEnabled() and win.sections["Scene"].isVisibleTo(win)

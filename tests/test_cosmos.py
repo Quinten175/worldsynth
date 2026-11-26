@@ -123,6 +123,17 @@ def test_import_single_frame_output(tmp_path):
     assert report["jobs"][0]["status"] == "imported"
     assert (clip / "rgb_cosmos" / "000000.png").exists()
 
+    # a 2-frame clip prepare padded to 5 for Sim-Transfer: the first 2 frames are imported (resampling 5 -> 2 would
+    # take frames 0 and 4, a padding frame)
+    (out / "vision.jpg").unlink()
+    for d in ("rgb", "instance"):
+        (clip / d / "000001.png").write_bytes((clip / d / "000000.png").read_bytes())
+    real = cv2.resize(img, (320, 192))[..., ::-1]
+    cosmos.write_video(out / "vision.mp4", [real, real] + [np.zeros_like(real)] * 3, fps=20)
+    (batch / "manifest.json").write_text(json.dumps({"jobs": [{**job, "num_frames": 2, "padded_to": 5}]}))
+    assert cosmos.import_results(ds, batch, tmp_path / "results")["jobs"][0]["status"] == "imported"
+    assert cv2.imread(str(clip / "rgb_cosmos" / "000001.png")).mean() > 60  # the scene, not a black padding frame
+
 
 def test_prepare_cli_cosmos_settings(tmp_path):
     """The GUI's Cosmos controls reach the spec through scripts/cosmos_prepare.py."""
@@ -142,3 +153,30 @@ def test_prepare_cli_cosmos_settings(tmp_path):
     assert spec["blur"] == {"weight": 0.4, "preset_blur_strength": "low"}
     assert "seg" not in spec and spec["guidance"] == 4.5 and spec["control_guidance"] == 2.0
     assert spec["num_first_chunk_conditional_frames"] == 1
+
+
+def test_prepare_sim_transfer_model(tmp_path):
+    """Sim-Transfer gets one control (the highest weight) and its own spec base, and run_batch.sh selects it."""
+    ds, prompt = _dataset(tmp_path)
+    negative = tmp_path / "neg.json"
+    negative.write_text(json.dumps({"style_medium": "CGI"}))
+    controls = {"edge": {"weight": 0.5}, "depth": {"weight": 1.0}, "seg": {"weight": 0.5}}
+    m = cosmos.prepare(ds, tmp_path / "b", [prompt], negative, remote_dir="/r", controls=controls,
+                       spec_overrides={"resolution": "480", "num_steps": 50, "guidance": 3.0, "control_guidance": 1.5},
+                       model="Cosmos3-Nano-Sim-Transfer")  # fmt: skip
+    spec = json.loads(next((tmp_path / "b" / "specs").glob("*.json")).read_text())
+    assert spec["depth"]["control_path"] == "/r/inputs/clip_0000/depth.mp4"
+    # the GUI's Nano sampling settings do not reach the distilled 4-step recipe
+    assert not {"edge", "seg", "num_steps", "shift", "guidance", "control_guidance", "negative_prompt"} & spec.keys()
+    # video-only and 4k + 1 frames: the 3-frame clip is padded to 5 by repeating its last frame
+    assert spec["max_frames"] == spec["num_frames"] == 5 and m["model"] == "Cosmos3-Nano-Sim-Transfer"
+    assert m["jobs"][0]["num_frames"] == 3 and m["jobs"][0]["padded_to"] == 5
+    assert len(cosmos.read_video(tmp_path / "b" / "inputs" / "clip_0000" / "depth.mp4")) == 5
+    script = (tmp_path / "b" / "run_batch.sh").read_text()
+    assert "export COSMOS_MODEL=Cosmos3-Nano-Sim-Transfer" in script and "outputs/Cosmos3-Nano-Sim-Transfer" in script
+    assert cosmos.main_control({"edge": {"weight": 1.0}, "seg": {"weight": 1.0}}) == "edge"  # ties: edge first
+    with pytest.raises(ValueError, match="resolution 480 only"):
+        cosmos.prepare(ds, tmp_path / "d", [prompt], None, spec_overrides={"resolution": "256"},
+                       model="Cosmos3-Nano-Sim-Transfer")  # fmt: skip
+    with pytest.raises(ValueError, match="Unknown Cosmos model"):
+        cosmos.prepare(ds, tmp_path / "c", [prompt], None, model="Cosmos3-Giant")

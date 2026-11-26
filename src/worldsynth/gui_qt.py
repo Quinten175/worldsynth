@@ -534,6 +534,11 @@ class MainWindow(QMainWindow):
         f = self.section("Cosmos Transfer")
         f.addRow("Resolution", self.radios("resolution", [("256", "256 (fast, ~3 min/clip)"),
                                                           ("480", "480 (sharp, ~36 min/clip)")]))  # fmt: skip
+        self.model_box = QComboBox()
+        self.model_box.addItems(["Cosmos3-Nano", "Cosmos3-Nano-Sim-Transfer"])
+        f.addRow("Model", self.bind("cosmos_model", self.model_box))
+        f.addRow("", label("Sim-Transfer: made for simulator renders; 480 only, 4 steps, one control (the highest "
+                           "weight), ignores guidance"))  # fmt: skip
         f.addRow("Sampling", hbox(self.bind("steps", spin(10, 100)), "steps", self.bind("looks", spin(1, 10)),
                                   "looks per clip"))  # fmt: skip
         self.look_box, self.negative_box = QComboBox(), QComboBox()
@@ -544,10 +549,13 @@ class MainWindow(QMainWindow):
         f.addRow("", label("edit the prompt texts on the Prompts tab"))
 
         f = self.section("Cosmos controls")
-        f.addRow("Weights", hbox("edge", self.bind("edge_weight", dspin(0, 2)), "depth",
-                                 self.bind("depth_weight", dspin(0, 2)), "seg", self.bind("seg_weight", dspin(0, 2)),
-                                 "blur", self.bind("blur_weight", dspin(0, 2))))  # fmt: skip
-        f.addRow("", label("relative to each other; 0 turns a control off"))
+        weights = {k: self.bind(f"{k}_weight", dspin(0, 2)) for k in ("edge", "depth", "seg", "blur")}
+        f.addRow("Weights", hbox(*[x for k, w in weights.items() for x in (k, w)]))
+        self.control_note = label("relative to each other; 0 turns a control off")
+        f.addRow("", self.control_note)
+        for w in weights.values():
+            w.valueChanged.connect(lambda _v: self.update_control_note())
+        self.model_box.currentTextChanged.connect(lambda _t: self.update_control_note())
         f.addRow("Edges from", self.radios("edge_source", [("render", "render geometry (no reflections)"),
                                                            ("cosmos", "Canny on the rgb render")]))  # fmt: skip
         self.blur_box = QComboBox()
@@ -582,6 +590,16 @@ class MainWindow(QMainWindow):
         """The QLineEdit of a text field (for change notifications)."""
         getter = self.fields[name][0]
         return getter.__self__
+
+    def update_control_note(self):
+        """Name the one control Sim-Transfer will use, so the weights' effect is visible before a run."""
+        s = self.settings()
+        chosen = g.single_control(s)
+        if s.cosmos_model == "Cosmos3-Nano-Sim-Transfer":
+            text = f"Sim-Transfer uses one control: <b>{chosen}</b> (highest weight)" if chosen else "no control on"
+        else:
+            text = "relative to each other; 0 turns a control off"
+        self.control_note.setText(text)
 
     def update_scene_state(self):
         on = self.fields["use_scene"][0]()

@@ -94,14 +94,18 @@ class GuiSettings:
     clutter: bool = True
     clutter_min: int = 0
     clutter_max: int = 8
-    resolution: str = "256"
+    resolution: str = "480"
     steps: int = 50
     looks: int = 1
     prompt: str = ALL_LOOKS
     negative: str = "configs/cosmos/negative_prompt.json"
-    edge_weight: float = 1.0
-    """Cosmos control weights; they are relative to each other (Cosmos mixes the controls by weight), 0 = off."""
-    depth_weight: float = 0.5
+    cosmos_model: str = "Cosmos3-Nano-Sim-Transfer"
+    """``Cosmos3-Nano`` (mixes the controls) or ``Cosmos3-Nano-Sim-Transfer`` (480 only; uses the control with the
+    highest weight, 4 steps, ignores guidance and the negative prompt)."""
+    edge_weight: float = 0.5
+    """Cosmos control weights; they are relative to each other (Cosmos mixes the controls by weight), 0 = off.
+    Depth is highest by default: with Sim-Transfer it kept the parts' shapes best in the yoke tests."""
+    depth_weight: float = 1.0
     seg_weight: float = 0.5
     blur_weight: float = 0.0
     """Blur control, computed by Cosmos from the render: keeps its layout and shading."""
@@ -305,6 +309,8 @@ def validate(s: GuiSettings, stages: tuple[str, ...] = STAGES, for_preview: bool
     if "prepare" in stages and not for_preview:
         if max(s.edge_weight, s.depth_weight, s.seg_weight, s.blur_weight) <= 0:
             errors.append("Cosmos needs at least one control with a weight above 0.")
+        if s.cosmos_model == "Cosmos3-Nano-Sim-Transfer" and s.resolution != "480":
+            errors.append("Cosmos3-Nano-Sim-Transfer runs at 480 only (Resolution).")
         if s.first_frame and s.source != "demos" and s.frames < 2:
             errors.append("'First frame = render' needs clips of 2 or more frames (one frame would be the render).")
     if s.config_file and not Path(s.config_file).is_file():
@@ -399,6 +405,7 @@ def pipeline_command(
     cmd += ["--spark", f"{s.spark_user}@{s.spark_host}", "--negative", str(negative or root / s.negative)]
     for p in prompts if prompts is not None else ([] if s.prompt == ALL_LOOKS else [root / s.prompt]):
         cmd += ["--prompts", str(p)]
+    cmd += ["--cosmos-model", s.cosmos_model]
     cmd += ["--cosmos-edge", f"{s.edge_weight:g}", "--cosmos-depth", f"{s.depth_weight:g}"]
     cmd += ["--cosmos-seg", f"{s.seg_weight:g}", "--cosmos-blur", f"{s.blur_weight:g}"]
     cmd += ["--blur-strength", s.blur_strength, "--edge-source", s.edge_source]
@@ -497,6 +504,17 @@ def demo_preview(s: GuiSettings) -> tuple[np.ndarray, str]:
     return img, f"{name} / {cam}, frame 0 ({n_demos} demos, {n_frames} frames in this one; {extra})"
 
 
+def single_control(s: GuiSettings) -> str | None:
+    """The control Cosmos3-Nano-Sim-Transfer will use (highest weight), or None for Nano or when all are off."""
+    from .cosmos import main_control  # same rule as the prepare step
+
+    if s.cosmos_model != "Cosmos3-Nano-Sim-Transfer":
+        return None
+    weights = {"edge": s.edge_weight, "depth": s.depth_weight, "seg": s.seg_weight, "blur": s.blur_weight}
+    on = {c: {"weight": w} for c, w in weights.items() if w > 0}
+    return main_control(on) if on else None
+
+
 def connection_check_command(s: GuiSettings) -> list[str]:
     """ssh command that checks the Spark: login, Cosmos runner, free memory, running Cosmos jobs."""
     remote = (
@@ -504,7 +522,14 @@ def connection_check_command(s: GuiSettings) -> list[str]:
         "test -x ~/cosmos-work/run_transfer.sh && echo 'Cosmos runner found (~/cosmos-work/run_transfer.sh)' "
         "|| echo 'WARNING: ~/cosmos-work/run_transfer.sh is missing (copy scripts/cosmos/run_transfer.sh there)'; "
         'free -g | awk \'/Mem:/{print "free memory: " $7 " GB"}\'; '
-        "pgrep -f '[c]osmos_framework.scripts.inference' > /dev/null && echo 'a Cosmos job is running now' || true"
+        "pgrep -f '[c]osmos_framework.scripts.inference' > /dev/null && echo 'a Cosmos job is running now' || true; "
+        # Cosmos3-Nano-Sim-Transfer needs the runner with model selection, the cosmos-framework checkout and the model
+        "grep -q COSMOS_MODEL ~/cosmos-work/run_transfer.sh 2>/dev/null"
+        " && test -x ~/cosmos-work/cosmos-framework/.venv/bin/python"
+        " && ls -d ~/.cache/huggingface/hub/models--nvidia--Cosmos3-Nano-Sim-Transfer/snapshots/* > /dev/null 2>&1"
+        " && echo 'Cosmos3-Nano-Sim-Transfer: ready'"
+        " || echo 'Cosmos3-Nano-Sim-Transfer: not set up (needs the new run_transfer.sh, ~/cosmos-work/cosmos-framework"
+        " and the model download; see scripts/cosmos/run_transfer.sh)'"
     )
     return ["ssh", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ControlMaster=auto", "-o", f"ControlPath={Path.home() / '.ssh' / 'ws-%C'}",

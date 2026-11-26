@@ -43,6 +43,29 @@ DEFAULT_CONTROLS = {
 }
 
 
+MODELS = ("Cosmos3-Nano", "Cosmos3-Nano-Sim-Transfer")
+"""Cosmos models run_transfer.sh can run. Nano mixes several controls; Sim-Transfer (a few-step model post-trained
+on simulator-rendered controls) takes one control, 4 steps and guidance 1 from its own defaults file."""
+
+SIM_TRANSFER_SPEC = {"resolution": "480", "aspect_ratio": "16,9", "seed": 2025}
+"""Spec fields for Cosmos3-Nano-Sim-Transfer; the rest comes from its sample_args.json (see run_transfer.sh)."""
+
+SINGLE_CONTROL_MODELS = ("Cosmos3-Nano-Sim-Transfer",)
+
+SIM_TRANSFER_FIXED = (
+    "num_steps", "guidance", "control_guidance", "control_guidance_interval", "shift", "sigma_max",
+    "num_video_frames_per_chunk", "num_conditional_frames", "num_first_chunk_conditional_frames",
+)  # fmt: skip
+"""Sampling fields of the distilled Sim-Transfer recipe (4 steps, guidance 1, no RGB prefix); overrides of these are
+dropped so the Nano settings of the GUI or pipeline cannot change it."""
+
+
+def main_control(controls: dict) -> str:
+    """The control a single-control model uses: the one with the highest weight (edge, depth, seg, blur on ties)."""
+    order = ["edge", "depth", "seg", "blur"]
+    return max(controls, key=lambda c: (controls[c].get("weight", 1.0), -order.index(c) if c in order else -9))
+
+
 COSMOS_OUTPUT_SIZES = {
     ("256", "16,9"): (320, 192),
     ("256", "1,1"): (256, 256),
@@ -205,6 +228,7 @@ def prepare(
     seed: int = 0,
     job_prefix: str | None = None,
     rendered_edges: bool = True,
+    model: str = "Cosmos3-Nano",
 ) -> dict:
     """Write a self-contained Cosmos batch folder for the clips of a dataset.
 
@@ -229,20 +253,35 @@ def prepare(
             Defaults to the name of ``out_dir``.
         rendered_edges: Use the clip's rendered geometry edges (``edges`` annotation) for the edge control when
             they exist. False always lets Cosmos compute edges from the rgb render, reflections included.
+        model: One of :data:`MODELS`. Single-control models keep only :func:`main_control` of ``controls``.
     """
+    if model not in MODELS:
+        raise ValueError(f"Unknown Cosmos model {model!r}; choose one of {', '.join(MODELS)}")
     dataset_dir, out_dir = Path(dataset_dir), Path(out_dir)
     meta = json.loads((dataset_dir / "dataset.json").read_text())
     fps = int(meta["config"]["dataset"]["fps"])
     categories = [c["name"] for c in meta["categories"]]
     remote = Path(remote_dir) if remote_dir else out_dir.resolve()
     controls = copy.deepcopy(controls or DEFAULT_CONTROLS)
+    if model in SINGLE_CONTROL_MODELS:
+        keep = main_control(controls)
+        controls = {keep: controls[keep]}
+        logger.info("%s takes one control: %s", model, keep)
     negative = json.loads(negative_prompt_file.read_text()) if negative_prompt_file else None
 
     spec_overrides = dict(spec_overrides or {})
+    if model == "Cosmos3-Nano-Sim-Transfer":
+        if str(spec_overrides.get("resolution", "480")) != "480":
+            raise ValueError(f"{model} runs at resolution 480 only, not {spec_overrides['resolution']}")
+        dropped = sorted(k for k in spec_overrides if k in SIM_TRANSFER_FIXED)
+        spec_overrides = {k: v for k, v in spec_overrides.items() if k not in SIM_TRANSFER_FIXED}
+        if dropped:
+            logger.info("%s keeps its distilled sampling; ignored: %s", model, ", ".join(dropped))
     if spec_overrides.get("aspect_ratio") == "auto":  # square cameras (e.g. 224 x 224 robot views) -> 1:1
         w, h = meta["config"]["dataset"]["resolution"]
         spec_overrides["aspect_ratio"] = "1,1" if w == h else "16,9"
-    spec_settings = {**DEFAULT_SPEC, **spec_overrides}
+    base_spec = SIM_TRANSFER_SPEC if model == "Cosmos3-Nano-Sim-Transfer" else DEFAULT_SPEC
+    spec_settings = {**base_spec, **spec_overrides}
     output_size = COSMOS_OUTPUT_SIZES.get((str(spec_settings["resolution"]), str(spec_settings["aspect_ratio"])))
     if output_size is not None:
         check_aspect(tuple(meta["config"]["dataset"]["resolution"]), output_size)
@@ -263,7 +302,7 @@ def prepare(
         wanted = {f"clip_{c:04d}" for c in clips}
         clip_dirs = [c for c in clip_dirs if c.name in wanted]
     offset = int(np.random.default_rng(seed).integers(len(names)))
-    manifest = {"dataset": str(dataset_dir.resolve()), "fps": fps, "jobs": []}
+    manifest = {"dataset": str(dataset_dir.resolve()), "fps": fps, "model": model, "jobs": []}
     groups: dict[str, int] = {}
     for clip_dir in clip_dirs:
         frames = sorted((clip_dir / "rgb").glob("*.png"))
@@ -272,7 +311,14 @@ def prepare(
         clip_info = json.loads((clip_dir / "clip.json").read_text())
         rgb = [cv2.cvtColor(cv2.imread(str(f)), cv2.COLOR_BGR2RGB) for f in frames]
         inputs = out_dir / "inputs" / clip_dir.name
-        write_video(inputs / "vision.mp4", rgb, fps, video_size)
+        # Sim-Transfer is video-only (1 frame would be image mode) and generates 4k + 1 frames: pad short clips by
+        # repeating the last frame; the import keeps the first len(frames)
+        n_video = max(5, chunk_frames(len(frames))) if model in SINGLE_CONTROL_MODELS else len(frames)
+
+        def pad(seq: list) -> list:
+            return list(seq) + [seq[-1]] * (n_video - len(seq))
+
+        write_video(inputs / "vision.mp4", pad(rgb), fps, video_size)
         clip_controls = dict(controls)
         for ctrl, folder in (("depth", "depth"), ("seg", "segmentation")):
             if ctrl not in clip_controls:
@@ -283,12 +329,12 @@ def prepare(
                 clip_controls.pop(ctrl)
                 continue
             video = depth_to_control(images) if ctrl == "depth" else segmentation_to_control(images, seed)
-            write_video(inputs / f"{ctrl}.mp4", video, fps, video_size)
+            write_video(inputs / f"{ctrl}.mp4", pad(video), fps, video_size)
         edge_paths = [clip_dir / "edges" / f.name for f in frames]
         clip_edges = rendered_edges and "edge" in clip_controls and all(p.exists() for p in edge_paths)
         if clip_edges:
             edge_images = [cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) for p in edge_paths]
-            write_video(inputs / "edge.mp4", [np.repeat(e[..., None], 3, axis=2) for e in edge_images], fps, video_size)
+            write_video(inputs / "edge.mp4", pad([np.repeat(e[..., None], 3, axis=2) for e in edge_images]), fps, video_size)
 
         # round-robin over the looks so every prompt gets about the same number of clips; clips of one group
         # (e.g. the cameras of one recorded demo) get the same look so their views match
@@ -299,9 +345,11 @@ def prepare(
         clutter = clip_info.get("clutter", [])
         for prompt_name in chosen:
             name = f"{job_prefix or out_dir.name}__{clip_dir.name}__{prompt_name}"
-            spec = {"name": name, **DEFAULT_SPEC, **(spec_overrides or {})}
-            spec.update(num_frames=len(frames), fps=fps)
-            if len(frames) > 1 and "num_video_frames_per_chunk" not in (spec_overrides or {}):
+            spec = {"name": name, **base_spec, **spec_overrides}
+            spec.update(num_frames=n_video, fps=fps)
+            if model == "Cosmos3-Nano-Sim-Transfer":
+                spec["max_frames"] = n_video  # its defaults cap the clip at 121 frames
+            elif len(frames) > 1 and "num_video_frames_per_chunk" not in spec_overrides:
                 # Cosmos generates whole chunks: a 121-frame chunk for a 5-frame clip costs as much as 121 frames
                 spec["num_video_frames_per_chunk"] = min(spec["num_video_frames_per_chunk"], chunk_frames(len(frames)))
             # one prompt per job: the look plus the clutter that is actually in this clip
@@ -315,13 +363,14 @@ def prepare(
                 if ctrl in ("depth", "seg") or (ctrl == "edge" and clip_edges):
                     spec[ctrl]["control_path"] = str(remote / "inputs" / clip_dir.name / f"{ctrl}.mp4")
                     spec[ctrl].pop("preset_edge_threshold", None)  # only used when Cosmos computes the edges
-            if negative is not None:
+            if negative is not None and model not in SINGLE_CONTROL_MODELS:  # Sim-Transfer runs at guidance 1
                 # a negative_prompt_file is ignored once defaults set one, so embed it in the spec
                 spec["negative_prompt"] = json.dumps(negative)
             (out_dir / "specs").mkdir(parents=True, exist_ok=True)
             (out_dir / "specs" / f"{name}.json").write_text(json.dumps(spec, indent=2))
             manifest["jobs"].append(
                 {"name": name, "clip": clip_dir.name, "prompt": prompt_name, "num_frames": len(frames)}
+                | ({"padded_to": n_video} if n_video != len(frames) else {})
             )
         logger.info(
             "%s: %d frames, prompts %s, edges from %s",
@@ -333,18 +382,19 @@ def prepare(
 
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     script = out_dir / "run_batch.sh"
-    script.write_text(RUN_BATCH.format(remote=remote))
+    script.write_text(RUN_BATCH.format(remote=remote, model=model))
     script.chmod(0o755)
     return manifest
 
 
 RUN_BATCH = """#!/bin/bash
 # Run every spec of this batch with Cosmos3 Transfer, skipping specs whose output already exists.
-# Uses run_transfer.sh from worldsynth/scripts/cosmos (Cosmos3-Nano with a memory watchdog).
+# Uses run_transfer.sh from worldsynth/scripts/cosmos ({model} with a memory watchdog).
 # Usage on the Cosmos machine: {remote}/run_batch.sh [path/to/run_transfer.sh]
 set -u
+export COSMOS_MODEL={model}
 RUN=${{1:-$HOME/cosmos-work/run_transfer.sh}}
-OUT=${{COSMOS_ROOT:-$HOME/cosmos-work/cosmos}}/cookbooks/cosmos3/generator/transfer/outputs/Cosmos3-Nano
+OUT=${{COSMOS_ROOT:-$HOME/cosmos-work/cosmos}}/cookbooks/cosmos3/generator/transfer/outputs/{model}
 for spec in {remote}/specs/*.json; do
   name=$(basename "$spec" .json)
   if [ -f "$OUT/$name/vision.mp4" ] || [ -f "$OUT/$name/vision.jpg" ]; then echo "skip $name"; continue; fi
@@ -428,6 +478,8 @@ def import_results(
             entry["status"] = "aspect_mismatch"
             logger.error("%s not imported: %s", job["name"], e)
             continue
+        if job.get("padded_to") and len(frames) > len(rendered):  # drop the frames prepare repeated at the end
+            frames = frames[: len(rendered)]
         if len(frames) != len(rendered):
             # keep frames aligned with labels by timestamp if Cosmos changed the frame count
             logger.warning(
