@@ -1,0 +1,43 @@
+{
+  "subjects": [
+    {
+      "description": "Metal parts (Yoke) in an open storage basket",
+      "appearance_details": "Grey forged steel with a satin, slightly uneven finish, light mill scale, small scratches and a little dust",
+      "relationship": "The parts lie on and across each other",
+      "location": "Inside a basket with a light grey painted steel frame, standing on a concrete floor; the surfaces under the parts are warm brown wood",
+      "relative_size": "The basket fills the center of the frame; the yokes fill most of the basket",
+      "pose": "Parts rest where they are",
+      "action": "Everything is completely still"
+    },
+    {
+      "description": "A yellow and black industrial machine",
+      "appearance_details": "Yellow painted steel with black parts and some wear",
+      "relationship": "Stands next to the basket",
+      "location": "Top left corner of the frame, partly cut off",
+      "relative_size": "Small, at the frame edge",
+      "pose": "Static",
+      "action": "Still"
+    }
+  ],
+  "background_setting": "Worn grey-brown concrete factory floor with faint stains and cracks around the basket",
+  "lighting": {
+    "conditions": "Ordinary even overhead hall lighting, neutral white",
+    "direction": "From above",
+    "shadows": "Soft contact shadows between the overlapping yokes and under the basket frame; darker gaps deeper in the pile"
+  },
+  "aesthetics": {
+    "composition": "Straight top-down view into the basket, basket centered, concrete floor visible on all sides",
+    "color_scheme": "Grey steel, light grey frame, warm wood, grey-brown concrete, a yellow accent",
+    "mood_atmosphere": "Plain, realistic factory documentation"
+  },
+  "cinematography": {
+    "camera_motion": "Static camera, no movement",
+    "framing": "Whole basket in frame with a margin of floor around it",
+    "camera_angle": "Top-down, looking straight down into the basket",
+    "depth_of_field": "Deep focus, every part sharp as with a machine-vision camera",
+    "lens_focal_length": "Machine-vision lens, natural perspective"
+  },
+  "style_medium": "Raw image from a real industrial overhead camera, unedited, no color grading",
+  "artistic_style": "Photorealistic real-world photo. Keep the exact shape, outline, size and position of every object as given; change only materials, lighting and surface detail",
+  "context": "Overhead camera image of a basket of forged yokes waiting to be picked by a robot"
+}

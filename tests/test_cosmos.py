@@ -175,6 +175,14 @@ def test_prepare_sim_transfer_model(tmp_path):
     script = (tmp_path / "b" / "run_batch.sh").read_text()
     assert "export COSMOS_MODEL=Cosmos3-Nano-Sim-Transfer" in script and "outputs/Cosmos3-Nano-Sim-Transfer" in script
     assert cosmos.main_control({"edge": {"weight": 1.0}, "seg": {"weight": 1.0}}) == "edge"  # ties: edge first
+    # a clip without depth (e.g. demos recorded without it) falls back to its best remaining control
+    import shutil
+
+    shutil.rmtree(ds / "clips" / "clip_0000" / "depth")
+    cosmos.prepare(ds, tmp_path / "nodepth", [prompt], None, remote_dir="/r", controls=controls,
+                   model="Cosmos3-Nano-Sim-Transfer")  # fmt: skip
+    spec = json.loads(next((tmp_path / "nodepth" / "specs").glob("*.json")).read_text())
+    assert "depth" not in spec and spec["edge"]["control_path"] == "/r/inputs/clip_0000/edge.mp4"
     with pytest.raises(ValueError, match="resolution 480 only"):
         cosmos.prepare(ds, tmp_path / "d", [prompt], None, spec_overrides={"resolution": "256"},
                        model="Cosmos3-Nano-Sim-Transfer")  # fmt: skip

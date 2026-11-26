@@ -505,6 +505,13 @@ ignored once the built-in defaults have set a negative prompt, and it is resolve
   highest weight); edge was softer, segmentation lost holes, blur kept the render's colors. Its guidance is
   fixed at 1, so the prompt changes tone and lighting only mildly. Write prompts that name materials and
   lighting, not shapes or counts ("wooden slats" makes Cosmos draw its own slats); the controls give the shapes.
+- **Looks:** the default looks in `configs/cosmos/prompts/` (`machine_shop`, `electronics_assembly`,
+  `tending_cell_dim`) are scene-neutral: lighting, materials and image style only, so they fit CAD scenes,
+  USD scenes and recorded demos alike. Scene-specific looks live in their own folder, so **all looks** does
+  not use them: pick `configs/cosmos/yoke_basket/yoke_basket.json` (or `configs/cosmos/lego/...`) under
+  **Looks used** for that scene. Sim-Transfer picks its one control per clip among the controls the clip
+  has (a demo recorded without depth falls back to the next-highest weight); clips over 121 frames run with
+  NVIDIA's long-rollout history window.
 - **Controls:** edge (weight 1.0), depth (near = bright) and segmentation (random color per segment) from the render
   (weight 0.5 each); see `scripts/cosmos_prepare.py`. The edges are the clip's `edges` images: instance outlines,
   depth steps and surface creases computed from the rendered depth and normals (`dataset.edge_crease_angle`,

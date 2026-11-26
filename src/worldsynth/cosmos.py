@@ -198,12 +198,12 @@ def add_clutter_subject(prompt: dict, clutter: list[dict]) -> dict:
     prompt = copy.deepcopy(prompt)
     prompt.setdefault("subjects", []).append(
         {
-            "description": "Unrelated everyday items lying on the table: " + ", ".join(items),
+            "description": "Unrelated everyday items: " + ", ".join(items),
             "appearance_details": "Brown corrugated cardboard, matte colored plastic and rubber; clearly not machined "
             "parts and not metal",
-            "relationship": "Leftover packaging and supplies that happen to be on the table, not workpieces",
-            "location": "Scattered between and around the parts",
-            "pose": "Resting on the table",
+            "relationship": "Leftover packaging and supplies that happen to lie around, not workpieces",
+            "location": "Where they lie in the scene, near the parts",
+            "pose": "Resting where they lie",
             "action": "Static",
         }
     )
@@ -263,10 +263,6 @@ def prepare(
     categories = [c["name"] for c in meta["categories"]]
     remote = Path(remote_dir) if remote_dir else out_dir.resolve()
     controls = copy.deepcopy(controls or DEFAULT_CONTROLS)
-    if model in SINGLE_CONTROL_MODELS:
-        keep = main_control(controls)
-        controls = {keep: controls[keep]}
-        logger.info("%s takes one control: %s", model, keep)
     negative = json.loads(negative_prompt_file.read_text()) if negative_prompt_file else None
 
     spec_overrides = dict(spec_overrides or {})
@@ -336,6 +332,14 @@ def prepare(
             edge_images = [cv2.imread(str(p), cv2.IMREAD_GRAYSCALE) for p in edge_paths]
             write_video(inputs / "edge.mp4", pad([np.repeat(e[..., None], 3, axis=2) for e in edge_images]), fps, video_size)
 
+        if model in SINGLE_CONTROL_MODELS and clip_controls:
+            # chosen per clip among the controls it has (recorded demos may lack depth or segmentation)
+            keep = main_control(clip_controls)
+            clip_controls = {keep: clip_controls[keep]}
+            logger.info("%s: %s takes one control: %s", clip_dir.name, model, keep)
+        if not clip_controls:
+            raise ValueError(f"{clip_dir.name} has none of the chosen controls")
+
         # round-robin over the looks so every prompt gets about the same number of clips; clips of one group
         # (e.g. the cameras of one recorded demo) get the same look so their views match
         group = clip_info.get("group", clip_dir.name)
@@ -372,13 +376,11 @@ def prepare(
                 {"name": name, "clip": clip_dir.name, "prompt": prompt_name, "num_frames": len(frames)}
                 | ({"padded_to": n_video} if n_video != len(frames) else {})
             )
+        edge_note = (" (edges from the render)" if clip_edges else " (edges from Cosmos)") if "edge" in clip_controls else ""
         logger.info(
-            "%s: %d frames, prompts %s, edges from %s",
-            clip_dir.name,
-            len(frames),
-            list(chosen),
-            "the render" if clip_edges else "Cosmos",
-        )
+            "%s: %d frames, prompts %s, controls %s%s", clip_dir.name, len(frames), list(chosen), list(clip_controls),
+            edge_note,
+        )  # fmt: skip
 
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     script = out_dir / "run_batch.sh"

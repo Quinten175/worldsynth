@@ -44,6 +44,11 @@ case $MODEL in
           --include 'text_tokenizer/*' 2>/dev/null | tail -1)/text_tokenizer
     VAE=$(hf download Wan-AI/Wan2.2-TI2V-5B Wan2.2_VAE.pth --revision 921dbaf3f1674a56f47e83fb80a34bac8a8f203e \
           2>/dev/null | tail -1)
+    # full attention history for short clips (NVIDIA's 121-frame example); clips longer than that (e.g. recorded
+    # demos) use the skill's long-rollout setting, a 30-latent window with 3 sink entries, so memory stays bounded
+    FRAMES=$(python -c "import json, sys; print(json.load(open(sys.argv[1])).get('num_frames', 0))" "$SPEC_PATH")
+    if [ "$FRAMES" -gt 121 ]; then HISTORY=(--kv-cache-inference-size 30 --attention-sink-size 3)
+    else HISTORY=(--kv-cache-inference-size 0 --attention-sink-size 0); fi
     CMD=(python -m cosmos_framework.scripts.inference -i "$SPEC_PATH" -o "$OUT"
          --checkpoint-path "$CKPT" --config-file "$CKPT/config.json" --credential-path ""
          --experiment-overrides model.config.tokenizer.bucket_name=
@@ -55,7 +60,7 @@ case $MODEL in
          --defaults-file "$SKILL/assets/sample_args.json" --autoregressive=True
          --cp-size 1 --cfgp-size 1 --dp-shard-size 1 --dp-replicate-size 1
          --seed 2025 --num-outputs 1 --max-num-seqs 1 --num-steps 4 --guidance 1 --control-guidance 1
-         --kv-cache-inference-size 0 --attention-sink-size 0
+         "${HISTORY[@]}"
          --no-use-torch-compile --no-use-cuda-graphs --no-condition-stream-encode --no-diffusion-cache
          --prompt-upsampling=False)
     ;;

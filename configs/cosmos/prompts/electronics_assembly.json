@@ -1,34 +1,34 @@
 {
   "subjects": [
     {
-      "description": "Precision components ({parts}) on an assembly workbench in an electronics manufacturing line",
-      "appearance_details": "Real production parts: anodized aluminium housings, stainless steel inserts, black and white plastic mouldings, small printed labels, fine surface texture and slight fingerprints",
-      "relationship": "Parts ready to be picked by a robot and placed in a test rig",
-      "location": "Spread over the bench top",
-      "relative_size": "Small to medium within frame",
-      "pose": "Resting on the bench in stable positions",
-      "action": "Static, nothing moves except the camera"
+      "description": "Real {parts} in a real industrial environment",
+      "appearance_details": "Each object keeps a realistic version of its own material, clean and well kept: bare metal with a fine satin finish, crisp painted and anodized surfaces, clean plastics; hardly any dust",
+      "relationship": "Every object stays exactly where it is, with its own shape and size",
+      "location": "Exactly where each object is in the scene",
+      "relative_size": "As in the scene",
+      "pose": "Each object keeps its pose",
+      "action": "Nothing moves except the camera, if it moves"
     }
   ],
-  "background_setting": "A clean but used ESD assembly area: light grey or blue anti-static mat on the bench, ESD-safe trays, a test rig and a monitor in the background, white walls and cable ducts",
+  "background_setting": "The surroundings keep their layout, shapes and positions and get real, everyday industrial materials and ordinary signs of use",
   "lighting": {
     "conditions": "Even cool-white fluorescent and LED panel lighting",
     "direction": "Overhead and slightly from the front",
-    "shadows": "Soft, low-contrast shadows under the parts"
+    "shadows": "Soft, low-contrast shadows"
   },
   "aesthetics": {
-    "composition": "Functional top-down-ish view with every part visible",
-    "color_scheme": "Light greys, blue mat, metal and black plastic",
-    "mood_atmosphere": "Orderly, realistic electronics production"
+    "composition": "Exactly the composition of the scene; nothing added, removed or moved",
+    "color_scheme": "Clean, cool and bright, with the objects' own colors",
+    "mood_atmosphere": "Orderly, clean and well lit"
   },
   "cinematography": {
-    "camera_motion": "Slow, smooth handheld-free camera move around the bench, like an industrial camera on a slowly moving robot arm",
-    "framing": "Close to medium shot of the bench top with all parts in frame",
-    "camera_angle": "High angle looking down at the bench",
-    "depth_of_field": "Deep focus, all parts sharp as with a machine-vision camera",
-    "lens_focal_length": "Machine-vision lens, natural perspective, slight vignetting"
+    "camera_motion": "Exactly as given; no added shake or movement",
+    "framing": "Exactly as given",
+    "camera_angle": "Exactly as given",
+    "depth_of_field": "Deep focus, everything sharp as with a machine-vision camera",
+    "lens_focal_length": "Machine-vision lens, natural perspective"
   },
   "style_medium": "Raw footage from a real industrial camera, unedited, no color grading",
-  "artistic_style": "Photorealistic, authentic real-world recording: realistic materials, faint sensor noise, accurate colors",
-  "context": "Footage from a robot cell that loads a test rig in a Brainport high-tech SME"
+  "artistic_style": "Photorealistic real-world recording: real materials, natural light falloff, faint sensor noise, accurate colors. Change only materials, lighting and surface detail; keep every shape, outline and position",
+  "context": "Footage from a clean, modern production area"
 }

@@ -1,34 +1,34 @@
 {
   "subjects": [
     {
-      "description": "Metal and plastic parts ({parts}) on a fixture table inside a robot machine tending cell",
-      "appearance_details": "Real parts with varied finishes: bead-blasted aluminium, polished steel with strong reflections, dark coated parts, slight dust and wear",
-      "relationship": "Parts staged for a robot to load into a machine",
-      "location": "Spread over the table",
-      "relative_size": "Small to medium within frame",
-      "pose": "Resting on the table in stable positions",
-      "action": "Static, nothing moves except the camera"
+      "description": "Real {parts} in a real industrial environment",
+      "appearance_details": "Each object keeps a realistic version of its own material: bare metal with strong highlights and darker edges, worn paint, dark coated and plastic surfaces; dust and signs of use",
+      "relationship": "Every object stays exactly where it is, with its own shape and size",
+      "location": "Exactly where each object is in the scene",
+      "relative_size": "As in the scene",
+      "pose": "Each object keeps its pose",
+      "action": "Nothing moves except the camera, if it moves"
     }
   ],
-  "background_setting": "Inside a fenced robot cell: a dark steel fixture table with bolt holes and scratches, mesh safety fence, machine enclosure panels and a light curtain post in the background",
+  "background_setting": "The surroundings keep their layout, shapes and positions and get real, everyday industrial materials and ordinary signs of use",
   "lighting": {
-    "conditions": "Dimmer, warmer light from one strong lamp inside the cell plus weak ambient hall light",
+    "conditions": "Dimmer, warmer light from one strong lamp plus weak ambient hall light",
     "direction": "From one side and above",
     "shadows": "Harder, longer shadows and strong highlights on shiny metal"
   },
   "aesthetics": {
-    "composition": "Functional view of the table with every part visible",
-    "color_scheme": "Dark steel, warm highlights, muted colors",
-    "mood_atmosphere": "Realistic, slightly dim production environment"
+    "composition": "Exactly the composition of the scene; nothing added, removed or moved",
+    "color_scheme": "Muted colors with warm highlights, the objects' own colors",
+    "mood_atmosphere": "Realistic, slightly dim production environment during a late shift"
   },
   "cinematography": {
-    "camera_motion": "Slow, smooth handheld-free camera move around the bench, like an industrial camera on a slowly moving robot arm",
-    "framing": "Close to medium shot of the bench top with all parts in frame",
-    "camera_angle": "High angle looking down at the bench",
-    "depth_of_field": "Deep focus, all parts sharp as with a machine-vision camera",
-    "lens_focal_length": "Machine-vision lens, natural perspective, slight vignetting"
+    "camera_motion": "Exactly as given; no added shake or movement",
+    "framing": "Exactly as given",
+    "camera_angle": "Exactly as given",
+    "depth_of_field": "Deep focus, everything sharp as with a machine-vision camera",
+    "lens_focal_length": "Machine-vision lens, natural perspective"
   },
   "style_medium": "Raw footage from a real industrial camera, unedited, no color grading",
-  "artistic_style": "Photorealistic, authentic real-world recording with visible sensor noise in the darker areas",
-  "context": "Footage from a robotic machine tending cell during a late shift"
+  "artistic_style": "Photorealistic real-world recording: real materials, natural light falloff, faint sensor noise, accurate colors. Change only materials, lighting and surface detail; keep every shape, outline and position",
+  "context": "Footage from a production hall during a late shift"
 }
