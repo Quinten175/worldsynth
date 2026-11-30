@@ -119,7 +119,7 @@ class GuiSettings:
     """Lateral jitter off the center line and along it [m]."""
     placement_z: str = ""
     """Absolute world z of the placement plane [m]; empty: the top of the surface's bounding box."""
-    resolution: str = "480"
+    resolution: str = "256"
     steps: int = 50
     looks: int = 1
     prompt: str = ALL_LOOKS

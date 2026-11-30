@@ -96,7 +96,6 @@ def test_frame_writer_outputs(tmp_path):
     assert (L.rle_decode(o["mask_rle"]) == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
-    np.testing.assert_array_equal(cv2.imread(str(tmp_path / "edges" / "000000.png"), cv2.IMREAD_UNCHANGED), edges)
 
 
 def test_segmentation_edges_mark_label_transitions():

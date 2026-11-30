@@ -387,23 +387,23 @@ def prepare(
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     script = out_dir / "run_batch.sh"
     job_names = " ".join(shlex.quote(job["name"]) for job in manifest["jobs"])
-    script.write_text(RUN_BATCH.format(remote=remote, model=model, job_names=job_names))
+    script.write_text(RUN_BATCH.format(remote=remote, job_names=job_names))
     script.chmod(0o755)
     return manifest
 
 
 RUN_BATCH = """#!/bin/bash
 # Run every manifest job with Cosmos3 Transfer, skipping specs whose output already exists.
-# Uses run_transfer.sh from worldsynth/scripts/cosmos ({model} with a memory watchdog).
+# Uses run_transfer.sh from worldsynth/scripts/cosmos (Cosmos3-Nano with a memory watchdog).
 # Usage on the Cosmos machine: {remote}/run_batch.sh [path/to/run_transfer.sh]
 set -u
 export COSMOS_MODEL={model}
 RUN=${{1:-$HOME/cosmos-work/run_transfer.sh}}
-OUT=${{COSMOS_ROOT:-$HOME/cosmos-work/cosmos}}/cookbooks/cosmos3/generator/transfer/outputs/{model}
+OUT=${{COSMOS_ROOT:-$HOME/cosmos-work/cosmos}}/cookbooks/cosmos3/generator/transfer/outputs/Cosmos3-Nano
 for name in {job_names}; do
   spec="{remote}/specs/$name.json"
   if [ ! -f "$spec" ]; then echo "missing spec $spec" >&2; exit 1; fi
-  if [ -f "$OUT/$name/vision.mp4" ] || [ -f "$OUT/$name/vision.jpg" ]; then echo "skip $name"; continue; fi
+  if [ -f "$OUT/$name/vision.mp4" ]; then echo "skip $name"; continue; fi
   echo "$(date +%T) $name"
   "$RUN" "$spec"
 done

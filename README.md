@@ -351,7 +351,7 @@ Per clip (all ranges in the config):
     instance/000000.png        uint16, per-clip instance_id of the parts, 0 = background
     semantic/000000.png        uint8, class_id, 0 = background
     segmentation/000000.png    uint16, whole scene (parts, scene objects 1000+, clutter 2000+); Cosmos seg control
-    edges/000000.png           uint8, geometry edges or (when unavailable) segmentation boundaries; Cosmos edge control
+    edges/000000.png           uint8, white boundaries between neighboring segmentation IDs
     labels/000000.json         per frame: camera K and T_world_cam, and per object:
                                class, bbox_2d, bbox_2d_amodal, mask_rle, pixel_area, visible_fraction,
                                truncation, ignore, pose (T_cam_obj, position, quaternion_wxyz, T_world_obj),

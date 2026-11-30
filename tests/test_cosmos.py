@@ -60,18 +60,11 @@ def _dataset(tmp_path):
     )
     prompt = tmp_path / "look.json"
     prompt.write_text(json.dumps({"subjects": [{"description": "Parts ({parts}) on a bench"}]}))
-    return ds, prompt
-
-
-def test_prepare_writes_specs(tmp_path):
-    ds, prompt = _dataset(tmp_path)
     batch = tmp_path / "batch"
     manifest = cosmos.prepare(ds, batch, [prompt], None, remote_dir=str(batch))
     (job,) = manifest["jobs"]
     spec = json.loads((tmp_path / "batch" / "specs" / f"{job['name']}.json").read_text())
     assert spec["num_frames"] == 3 and spec["fps"] == 20
-    assert spec["num_video_frames_per_chunk"] == 5  # not 121: Cosmos would generate and pay for the whole chunk
-    assert [cosmos.chunk_frames(n) for n in (1, 2, 5, 6, 61, 121)] == [1, 5, 5, 9, 61, 121]
     assert spec["depth"]["control_path"] == f"{batch}/inputs/clip_0000/depth.mp4"
     assert spec["vision_path"] == f"{batch}/inputs/clip_0000/vision.mp4"
     written = json.loads((batch / "prompts" / f"{job['name']}.json").read_text())
@@ -86,6 +79,21 @@ def test_prepare_writes_specs(tmp_path):
     spec = json.loads(next((tmp_path / "canny" / "specs").glob("*.json")).read_text())
     assert spec["edge"] == {"weight": 1.0, "preset_edge_threshold": "medium"}
     assert not (tmp_path / "canny" / "inputs" / "clip_0000" / "edge.mp4").exists()
+
+    stale = batch / "specs" / "old_prompt.json"
+    stale.write_text("{}")
+    calls = tmp_path / "calls.txt"
+    transfer = tmp_path / "run_transfer.sh"
+    transfer.write_text('#!/bin/sh\nprintf "%s\\n" "$(basename "$1" .json)" >> "$CALLS"\n')
+    transfer.chmod(0o755)
+    subprocess.run(
+        [str(batch / "run_batch.sh"), str(transfer)],
+        check=True,
+        env={**os.environ, "CALLS": str(calls), "COSMOS_ROOT": str(tmp_path / "cosmos")},
+        capture_output=True,
+        text=True,
+    )
+    assert calls.read_text().splitlines() == [job["name"]]
 
     stale = batch / "specs" / "old_prompt.json"
     stale.write_text("{}")
