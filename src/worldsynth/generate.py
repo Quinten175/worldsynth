@@ -378,6 +378,7 @@ def run(cfg: WorldSynthCfg):
             "semantic": "semantic/*.png uint8, class_id from categories, 0 = background",
             "segmentation": "segmentation/*.png uint16, whole scene: parts = instance_id, surfaces 1000+, "
             "clutter 2000+",
+            "edges": "edges/*.png uint8, white boundaries between neighboring segmentation IDs",
             "normals": "normals/*.png RGB = (n + 1) / 2 * 255, camera frame",
             "bbox_2d": "[x_min, y_min, x_max, y_max] in pixels, max exclusive",
         },

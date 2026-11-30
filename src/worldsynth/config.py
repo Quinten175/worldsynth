@@ -62,7 +62,7 @@ class DatasetCfg:
     warmup_frames: int = 4
     """Frames rendered and discarded after building a clip so materials and textures are loaded."""
     annotations: list[str] = field(default_factory=lambda: ["depth", "segmentation"])
-    """Optional outputs besides rgb, instance/semantic masks and the box/pose labels (always written):
+    """Optional outputs besides rgb, edges, instance/semantic masks and the box/pose labels (always written):
     ``depth``, ``segmentation`` (whole scene, needed for the Cosmos seg control) and ``normals``."""
     min_visible_fraction: float = 0.05
     """Objects whose visible fraction (1 - occlusion) is below this are flagged ``ignore`` in the labels."""

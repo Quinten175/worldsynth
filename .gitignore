@@ -17,3 +17,4 @@ assets/scenes/*
 datasets/
 *.hdf5
 *.h5
+datasets/

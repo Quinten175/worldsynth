@@ -1,6 +1,6 @@
 # Written by the WorldSynth GUI.
 cad: {dir: null, cache_dir: /home/minorar/worldsynth/cache/usd, units: m, class_from: file, tessellation_lod: 2}
-output: {dir: /home/minorar/worldsynth/new_out, seed: 0, overwrite: false}
+output: {dir: /home/minorar/worldsynth/output, seed: 0, overwrite: false}
 dataset:
   num_clips: 1
   frames_per_clip: 1
@@ -71,14 +71,14 @@ volume_fill:
   enabled: true
   asset: /home/minorar/VLA_Project/yoke.usd
   category: Yoke
-  count: 10
+  count: 12
   mass: 0.5
   spawn:
     x: [0.9, 1.1]
     y: [-1.0, -0.8]
     z: [2.5, 3.5]
-    rotation_xyz: [0.0, 0.0, -90.0]
-    scale: 0.001
+    rotation_xyz: [0.0, 0.0, 0.0]
+    scale: 0.01
   walls:
     center: [1.0, -0.9]
     size: [1.2, 0.9]
