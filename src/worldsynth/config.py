@@ -65,7 +65,8 @@ class DatasetCfg:
     """Optional outputs besides rgb, instance/semantic masks and the box/pose labels (always written):
     ``depth``, ``segmentation`` (whole scene, needed for the Cosmos seg control), ``normals`` and ``edges``
     (geometry edges for the Cosmos edge control: instance outlines, depth steps and surface creases computed from
-    the rendered depth and normals, without the materials' reflections; see ``edge_crease_angle``)."""
+    the rendered depth and normals, without the materials' reflections; see ``edge_crease_angle``. If not computed,
+    segmentation boundaries are written instead)."""
     edge_crease_angle: float = 30.0
     """Smallest bend between neighbouring surface normals drawn as an edge [deg]. Lower adds softer creases (and
     eventually facets of curved surfaces), higher keeps only sharp edges."""

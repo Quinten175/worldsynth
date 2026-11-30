@@ -386,7 +386,7 @@ def run(cfg: WorldSynthCfg):
             "segmentation": "segmentation/*.png uint16, whole scene: parts = instance_id, surfaces 1000+, "
             "clutter 2000+",
             "normals": "normals/*.png RGB = (n + 1) / 2 * 255, camera frame",
-            "edges": "edges/*.png uint8, 255 = geometry edge (part outlines and surface creases), 0 = none",
+            "edges": "edges/*.png uint8, geometry edges or (when unavailable) segmentation boundaries",
             "bbox_2d": "[x_min, y_min, x_max, y_max] in pixels, max exclusive",
         },
         "coco_segmentation": cfg.dataset.coco_segmentation,

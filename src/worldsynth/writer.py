@@ -17,6 +17,18 @@ MIN_PIXEL_AREA = 16
 """Visible objects smaller than this [px] are flagged ``ignore``."""
 
 
+def segmentation_edges(segmentation: np.ndarray) -> np.ndarray:
+    """Return a binary edge image marking both sides of neighboring segmentation-ID changes."""
+    edges = np.zeros(segmentation.shape, dtype=bool)
+    horizontal = segmentation[:, 1:] != segmentation[:, :-1]
+    vertical = segmentation[1:, :] != segmentation[:-1, :]
+    edges[:, 1:] |= horizontal
+    edges[:, :-1] |= horizontal
+    edges[1:, :] |= vertical
+    edges[:-1, :] |= vertical
+    return edges.astype(np.uint8) * 255
+
+
 @dataclass
 class SceneObject:
     """A labelled part instance in the current clip."""
@@ -158,12 +170,16 @@ class FrameWriter:
                 lut[rid] = obj.instance_id
         raw = np.minimum(instance_raw, len(lut) - 1)  # ids missing from the mapping count as background
         instance = lut[raw]
+        scene_segmentation = instance
         if background_ids is not None:
             seg_lut = lut.copy()
             for rid, path in instance_paths.items():
                 if path in background_ids:
                     seg_lut[rid] = background_ids[path]
-            self._imwrite(clip_dir / "segmentation" / f"{name}.png", seg_lut[raw])
+            scene_segmentation = seg_lut[raw]
+            self._imwrite(clip_dir / "segmentation" / f"{name}.png", scene_segmentation)
+        edge_image = edges if edges is not None else segmentation_edges(scene_segmentation)
+        self._imwrite(clip_dir / "edges" / f"{name}.png", edge_image)
         class_of = np.zeros(max((o.instance_id for o in objects), default=0) + 1, dtype=np.uint8)
         for o in objects:
             class_of[o.instance_id] = o.class_id
@@ -171,9 +187,6 @@ class FrameWriter:
         self._imwrite(clip_dir / "semantic" / f"{name}.png", class_of[instance])
         if depth is not None:
             self._imwrite(clip_dir / "depth" / f"{name}.png", L.encode_depth_mm(depth))
-        if edges is not None:
-            self._imwrite(clip_dir / "edges" / f"{name}.png", edges)
-
         t_world_cam = t_world_cam_usd @ USD_TO_CV
         t_cam_world = np.linalg.inv(t_world_cam)
         if normals_world is not None:
@@ -234,7 +247,7 @@ class FrameWriter:
                 "semantic": f"semantic/{name}.png",
                 "segmentation": f"segmentation/{name}.png" if background_ids is not None else None,
                 "normals": f"normals/{name}.png" if normals_world is not None else None,
-                "edges": f"edges/{name}.png" if edges is not None else None,
+                "edges": f"edges/{name}.png",
             },
             "camera": {"K": k.tolist(), "T_world_cam": t_world_cam.tolist()},
             "objects": objs,

@@ -6,7 +6,7 @@ import pytest
 
 from worldsynth import labels as L
 from worldsynth.randomize import USD_TO_CV, look_at
-from worldsynth.writer import FrameWriter, SceneObject, rasterize_mesh, simplify_for_silhouette
+from worldsynth.writer import FrameWriter, SceneObject, rasterize_mesh, segmentation_edges, simplify_for_silhouette
 
 
 def _box(size):
@@ -87,10 +87,23 @@ def test_frame_writer_outputs(tmp_path):
     assert o["bbox_3d"]["center_cam"][2] == pytest.approx(1.0)
     inst = cv2.imread(str(tmp_path / "instance" / "000000.png"), cv2.IMREAD_UNCHANGED)
     seg = cv2.imread(str(tmp_path / "segmentation" / "000000.png"), cv2.IMREAD_UNCHANGED)
+    edges = cv2.imread(str(tmp_path / "edges" / "000000.png"), cv2.IMREAD_UNCHANGED)
     assert set(np.unique(inst)) == {0, 1}
     assert set(np.unique(seg)) == {1, 1001}
+    assert set(np.unique(edges)) <= {0, 255}
+    assert np.count_nonzero(edges) > 0
+    assert label["files"]["edges"] == "edges/000000.png"
     assert (L.rle_decode(o["mask_rle"]) == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
     np.testing.assert_array_equal(cv2.imread(str(tmp_path / "edges" / "000000.png"), cv2.IMREAD_UNCHANGED), edges)
-    assert label["files"]["edges"] == "edges/000000.png"
+
+
+def test_segmentation_edges_mark_label_transitions():
+    segmentation = np.array([[0, 0, 1, 1], [0, 0, 1, 2]], dtype=np.uint16)
+    edges = segmentation_edges(segmentation)
+
+    assert edges.dtype == np.uint8
+    assert set(np.unique(edges)) == {0, 255}
+    assert edges[0, 1] == edges[0, 2] == 255
+    assert edges[1, 2] == edges[1, 3] == 255
