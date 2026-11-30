@@ -16,6 +16,16 @@
 #                      256 -> 1200x720 (~3 min per clip on the Spark), 480 -> 1248x720 (~36 min per clip)
 #   --steps N          Cosmos sampling steps (default 50)
 #   --looks N          prompts (looks) per clip (default 1)
+#   --cosmos-model M   Cosmos3-Nano or Cosmos3-Nano-Sim-Transfer
+#   --cosmos-edge W    Edge control weight
+#   --cosmos-depth W   Depth control weight
+#   --cosmos-seg W     Segmentation control weight
+#   --cosmos-blur W    Blur control weight
+#   --blur-strength S  Blur strength: very_low|low|medium|high|very_high
+#   --edge-source S    render (geometry edges) or cosmos (Canny edges)
+#   --guidance N       Prompt guidance
+#   --control-guidance N  Control guidance
+#   --first-frame      Keep the render as the first output frame
 #   --prompts FILES    Cosmos look prompts, repeatable or a folder (default configs/cosmos/prompts)
 #   --negative FILE    Cosmos negative prompt (default configs/cosmos/negative_prompt.json)
 #   --no-clutter       render without clutter
@@ -70,6 +80,8 @@ SPARK=${SPARK:-h@100.123.185.58}
 WS_SSH_CONTROL=${WS_SSH_CONTROL:-$HOME/.ssh/ws-%C}
 
 CAD="" NAME="" CLIPS=20 FRAMES=61 RES=256 STEPS=50 LOOKS=1 CLUTTER=true UNITS=auto CLASS_FROM=file
+COSMOS_MODEL=Cosmos3-Nano COSMOS_EDGE=1.0 COSMOS_DEPTH=0.5 COSMOS_SEG=0.5 COSMOS_BLUR=0.0
+BLUR_STRENGTH=medium EDGE_SOURCE=render GUIDANCE="" CONTROL_GUIDANCE="" FIRST_FRAME=false
 EXTRA=() PROMPTS=() NEGATIVE=$ROOT/configs/cosmos/negative_prompt.json
 DEMOS="" DEMO_CAMERAS=scene_cam,wrist_cam MAX_DEMOS="" SEG_NAMES="" DEMOS_OUT="" KEEP_MISSING=""
 CONVERT_SCRIPT="" CONVERT_PY="" CONVERT_OUT="" CONVERT_ARGS="" COSMOS_ONLY=false CONVERT_OVERWRITE=""
@@ -86,6 +98,16 @@ while [[ $# -gt 0 ]]; do
     --res) RES=$2; shift 2 ;;
     --steps) STEPS=$2; shift 2 ;;
     --looks) LOOKS=$2; shift 2 ;;
+    --cosmos-model) COSMOS_MODEL=$2; shift 2 ;;
+    --cosmos-edge) COSMOS_EDGE=$2; shift 2 ;;
+    --cosmos-depth) COSMOS_DEPTH=$2; shift 2 ;;
+    --cosmos-seg) COSMOS_SEG=$2; shift 2 ;;
+    --cosmos-blur) COSMOS_BLUR=$2; shift 2 ;;
+    --blur-strength) BLUR_STRENGTH=$2; shift 2 ;;
+    --edge-source) EDGE_SOURCE=$2; shift 2 ;;
+    --guidance) GUIDANCE=$2; shift 2 ;;
+    --control-guidance) CONTROL_GUIDANCE=$2; shift 2 ;;
+    --first-frame) FIRST_FRAME=true; shift ;;
     --prompts) if [[ -d $2 ]]; then PROMPTS+=("$(realpath "$2")"/*.json); else PROMPTS+=("$(realpath "$2")"); fi; shift 2 ;;
     --negative) NEGATIVE=$(realpath "$2"); shift 2 ;;
     --no-clutter) CLUTTER=false; shift ;;
@@ -126,7 +148,7 @@ for st in ${STAGES//,/ }; do
 done
 want() { [[ ",$STAGES," == *",$1,"* ]]; }
 REMOTE_BASE=/home/${SPARK%%@*}/cosmos-work/worldsynth
-REMOTE_OUTPUTS=/home/${SPARK%%@*}/cosmos-work/cosmos/cookbooks/cosmos3/generator/transfer/outputs/Cosmos3-Nano
+REMOTE_OUTPUTS=/home/${SPARK%%@*}/cosmos-work/cosmos/cookbooks/cosmos3/generator/transfer/outputs/$COSMOS_MODEL
 case $RES in
   256) WIDTH=1200 ;;   # Cosmos 256 16:9 outputs 320x192 (square demo cameras use 1:1, 256x256)
   480) WIDTH=1248 ;;   # Cosmos 480 16:9 outputs 832x480
@@ -177,9 +199,14 @@ fi
 if want prepare; then
   [[ -f $DATASET/dataset.json ]] || { echo "no dataset in $DATASET (run the generate step first)"; exit 1; }
   step "prepare: Cosmos batch ($RES, $STEPS steps, $LOOKS look(s) per clip) in $BATCH"
+  COSMOS_ARGS=(--model "$COSMOS_MODEL" --edge "$COSMOS_EDGE" --depth "$COSMOS_DEPTH" \
+    --seg "$COSMOS_SEG" --blur "$COSMOS_BLUR" --blur_strength "$BLUR_STRENGTH" --edge_source "$EDGE_SOURCE")
+  [[ -n $GUIDANCE ]] && COSMOS_ARGS+=(--guidance "$GUIDANCE")
+  [[ -n $CONTROL_GUIDANCE ]] && COSMOS_ARGS+=(--control_guidance "$CONTROL_GUIDANCE")
+  [[ $FIRST_FRAME == true ]] && COSMOS_ARGS+=(--first_frame)
   "$PY" "$ROOT/scripts/cosmos_prepare.py" "$DATASET" --out "$BATCH" --remote_dir "$REMOTE_BATCH" \
     --resolution "$RES" --num_steps "$STEPS" --variants_per_clip "$LOOKS" --negative_prompt "$NEGATIVE" \
-    --job_prefix "$JOB_PREFIX" ${PROMPTS[@]+--prompts "${PROMPTS[@]}"}
+    --job_prefix "$JOB_PREFIX" "${COSMOS_ARGS[@]}" ${PROMPTS[@]+--prompts "${PROMPTS[@]}"}
   echo "Cosmos input videos: $BATCH/inputs/<clip>/{vision,depth,seg}.mp4"
 fi
 

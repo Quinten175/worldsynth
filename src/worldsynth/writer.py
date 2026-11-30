@@ -183,7 +183,7 @@ class FrameWriter:
         for o in objects:
             class_of[o.instance_id] = o.class_id
         self._imwrite(clip_dir / "instance" / f"{name}.png", instance)
-        self._im`write`(clip_dir / "semantic" / f"{name}.png", class_of[instance])
+        self._imwrite(clip_dir / "semantic" / f"{name}.png", class_of[instance])
         if depth is not None:
             self._imwrite(clip_dir / "depth" / f"{name}.png", L.encode_depth_mm(depth))
         t_world_cam = t_world_cam_usd @ USD_TO_CV
@@ -245,7 +245,6 @@ class FrameWriter:
                 "instance": f"instance/{name}.png",
                 "semantic": f"semantic/{name}.png",
                 "segmentation": f"segmentation/{name}.png" if background_ids is not None else None,
-                "edges": f"edges/{name}.png",
                 "normals": f"normals/{name}.png" if normals_world is not None else None,
                 "edges": f"edges/{name}.png",
             },

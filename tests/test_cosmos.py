@@ -60,6 +60,11 @@ def _dataset(tmp_path):
     )
     prompt = tmp_path / "look.json"
     prompt.write_text(json.dumps({"subjects": [{"description": "Parts ({parts}) on a bench"}]}))
+    return ds, prompt
+
+
+def test_prepare_writes_specs(tmp_path):
+    ds, prompt = _dataset(tmp_path)
     batch = tmp_path / "batch"
     manifest = cosmos.prepare(ds, batch, [prompt], None, remote_dir=str(batch))
     (job,) = manifest["jobs"]
@@ -73,11 +78,11 @@ def _dataset(tmp_path):
     assert written["subjects"][1]["description"].endswith("2 small cardboard boxes, 1 rubber ball")
     assert len(cosmos.read_video(tmp_path / "batch" / "inputs" / "clip_0000" / "seg.mp4")) == 3
     # rendered geometry edges replace the Canny edges Cosmos would compute from the rgb render
-    assert spec["edge"] == {"weight": 1.0, "control_path": f"{batch}/inputs/clip_0000/edge.mp4"}
+    assert spec["edge"] == {"weight": 0.4, "control_path": f"{batch}/inputs/clip_0000/edge.mp4"}
     assert len(cosmos.read_video(tmp_path / "batch" / "inputs" / "clip_0000" / "edge.mp4")) == 3
     cosmos.prepare(ds, tmp_path / "canny", [prompt], None, remote_dir="/r", rendered_edges=False)
     spec = json.loads(next((tmp_path / "canny" / "specs").glob("*.json")).read_text())
-    assert spec["edge"] == {"weight": 1.0, "preset_edge_threshold": "medium"}
+    assert spec["edge"] == {"weight": 0.4, "preset_edge_threshold": "high"}
     assert not (tmp_path / "canny" / "inputs" / "clip_0000" / "edge.mp4").exists()
 
     stale = batch / "specs" / "old_prompt.json"
@@ -95,20 +100,47 @@ def _dataset(tmp_path):
     )
     assert calls.read_text().splitlines() == [job["name"]]
 
-    stale = batch / "specs" / "old_prompt.json"
-    stale.write_text("{}")
-    calls = tmp_path / "calls.txt"
-    transfer = tmp_path / "run_transfer.sh"
-    transfer.write_text('#!/bin/sh\nprintf "%s\\n" "$(basename "$1" .json)" >> "$CALLS"\n')
-    transfer.chmod(0o755)
+
+def test_run_pipeline_passes_cosmos_settings(tmp_path):
+    import sys
+    from pathlib import Path
+
+    ds, prompt = _dataset(tmp_path)
+    root = Path(__file__).resolve().parents[1]
+    batch = tmp_path / "pipeline_batch"
     subprocess.run(
-        [str(batch / "run_batch.sh"), str(transfer)],
+        [
+            "bash", str(root / "scripts" / "run_pipeline.sh"), "--name", "pipeline_test",
+            "--stages", "prepare", "--dataset-dir", str(ds), "--cosmos-dir", str(batch),
+            "--res", "480", "--steps", "20", "--looks", "1",
+            "--cosmos-model", "Cosmos3-Nano", "--cosmos-edge", "0.5", "--cosmos-depth", "0.7",
+            "--cosmos-seg", "0.3", "--cosmos-blur", "0.2", "--blur-strength", "low",
+            "--edge-source", "cosmos", "--guidance", "4.5", "--control-guidance", "2",
+            "--first-frame", "--negative", str(root / "configs" / "cosmos" / "negative_prompt.json"),
+            "--prompts", str(prompt),
+        ],
         check=True,
-        env={**os.environ, "CALLS": str(calls), "COSMOS_ROOT": str(tmp_path / "cosmos")},
         capture_output=True,
         text=True,
+        env={
+            **os.environ,
+            "ISAACLAB_DIR": str(Path(sys.prefix).parent),
+            "PYTHONPATH": f"{root / 'src'}{os.pathsep}{os.environ.get('PYTHONPATH', '')}",
+        },
     )
-    assert calls.read_text().splitlines() == [job["name"]]
+    manifest = json.loads((batch / "manifest.json").read_text())
+    spec_path = next((batch / "specs").glob("*.json"))
+    spec = json.loads(spec_path.read_text())
+    assert manifest["model"] == "Cosmos3-Nano"
+    assert spec["edge"] == {"weight": 0.5, "preset_edge_threshold": "medium"}
+    assert spec["depth"]["weight"] == 0.7
+    assert spec["depth"]["control_path"].endswith("/inputs/clip_0000/depth.mp4")
+    assert spec["seg"]["weight"] == 0.3
+    assert spec["seg"]["control_path"].endswith("/inputs/clip_0000/seg.mp4")
+    assert spec["blur"] == {"weight": 0.2, "preset_blur_strength": "low"}
+    assert spec["guidance"] == 4.5 and spec["control_guidance"] == 2
+    assert spec["num_first_chunk_conditional_frames"] == 1
+    assert "outputs/Cosmos3-Nano" in (batch / "run_batch.sh").read_text()
 
 
 def test_clutter_subject_only_when_clutter_exists():

@@ -157,11 +157,18 @@ def spin(lo: int, hi: int, width: int = 70) -> QSpinBox:
     return s
 
 
-def dspin(lo: float, hi: float, step: float = 0.1, suffix: str = "", width: int = 90) -> QDoubleSpinBox:
+def dspin(
+    lo: float,
+    hi: float,
+    step: float = 0.1,
+    suffix: str = "",
+    width: int = 90,
+    decimals: int = 3,
+) -> QDoubleSpinBox:
     s = QDoubleSpinBox()
     s.setRange(lo, hi)
     s.setSingleStep(step)
-    s.setDecimals(3)
+    s.setDecimals(decimals)
     s.setSuffix(suffix)
     s.setFixedWidth(width)
     return s
@@ -914,7 +921,7 @@ class MainWindow(QMainWindow):
         self.blur_box = QComboBox()
         self.blur_box.addItems(["very_low", "low", "medium", "high", "very_high"])
         f.addRow("Blur strength", hbox(self.bind("blur_strength", self.blur_box), "lower keeps more detail"))
-        f.addRow("Guidance", hbox("prompt", self.bind("guidance", dspin(1, 10, 0.5, 1)), "controls",
+        f.addRow("Guidance", hbox("prompt", self.bind("guidance", dspin(1, 10, 0.5, decimals=1)), "controls",
                                   self.bind("control_guidance", dspin(1, 5, 0.25)),
                                   "(controls above ~3 look flat)"))  # fmt: skip
         f.addRow("First frame", self.bind("first_frame", QCheckBox("keep the render as frame 0 of each clip")))
