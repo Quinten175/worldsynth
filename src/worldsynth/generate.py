@@ -152,15 +152,18 @@ def sample_clip(
             @ R.rotation_about([0, 1, 0], ry)
             @ R.rotation_about([1, 0, 0], rx)
         )
+        lo, hi = scene.volume_fill_spawn_bounds()
+        center = 0.5 * (lo + hi)
         parts = []
         for _ in range(cfg.volume_fill.count):
+            position = np.array([
+                center[0] + R.uniform(rng, spawn.x),
+                center[1] + R.uniform(rng, spawn.y),
+                hi[2] + R.uniform(rng, spawn.z),
+            ])
             pose = np.eye(4)
             pose[:3, :3] = rotation
-            pose[:3, 3] = [
-                R.uniform(rng, spawn.x),
-                R.uniform(rng, spawn.y),
-                R.uniform(rng, spawn.z),
-            ]
+            pose[:3, 3] = position
             parts.append({"entry": 0, "pose": pose, "material": None})
         return {"parts": parts, "clutter": [], "lights": {}, "surfaces": {}}
     keep = cfg.scene.scene_parts_mode == "keep"

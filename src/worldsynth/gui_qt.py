@@ -1514,11 +1514,35 @@ class MainWindow(QMainWindow):
         if self.prompt_edits and "prepare" in stages:
             self.write(f"prompts with your edits: {', '.join(sorted(self.prompt_edits))}")
         data, batch = g.dataset_path(s), g.cosmos_path(s)
+        volume_fill_generation = g.volume_fill_enabled(s) and stages == ("generate",)
+
+        def report_done(video_dir: Path | None = None):
+            next_step = {
+                "generate": "2 Make Cosmos videos",
+                "prepare": "3 Send to Cosmos",
+                "send": "4 Fetch results",
+            }
+            if s.source == "demos":
+                next_step["fetch"] = "5 Convert for training"
+            last = stages[-1]
+            if last == "convert":
+                self.write(f"training data: {g.training_path(s)}")
+            suffix = f"  RGB preview videos: {video_dir}" if video_dir else ""
+            self.write(f"done ({', '.join(stages)}). dataset: {data}  Cosmos folder: {batch}{suffix}"
+                       + (f"  next: {next_step[last]}" if last in next_step else ""))  # fmt: skip
 
         def done(code):
             if code != 0:
                 self.write("run stopped by user." if self._user_stopped else "run failed, see the log above")
                 return
+            if volume_fill_generation:
+                missing = g.generation_output_errors(data)
+                if missing:
+                    self.write(
+                        f"generation exited successfully but the dataset is incomplete at {data}; "
+                        f"missing: {', '.join(missing)}"
+                    )
+                    return
             clips = sorted((data / "clips").glob("*/rgb")) if (data / "clips").is_dir() else []
             clip = clips[0].parent if clips else data / "clips" / "clip_0000"
             img_dir = "rgb_cosmos" if "fetch" in stages else "rgb"
@@ -1528,14 +1552,29 @@ class MainWindow(QMainWindow):
                 self.show_image(
                     mid, clip / "labels" / f"{mid.stem}.json", f"{s.name}: {img_dir}/{mid.name} with labels"
                 )
-            next_step = {"generate": "2 Make Cosmos videos", "prepare": "3 Send to Cosmos", "send": "4 Fetch results"}
-            if s.source == "demos":
-                next_step["fetch"] = "5 Convert for training"
-            last = stages[-1]
-            if last == "convert":
-                self.write(f"training data: {g.training_path(s)}")
-            self.write(f"done ({', '.join(stages)}). dataset: {data}  Cosmos folder: {batch}"
-                       + (f"  next: {next_step[last]}" if last in next_step else ""))  # fmt: skip
+            if volume_fill_generation:
+                video_dir = data / "viz" / "rgb"
+                cmd = [
+                    g.isaaclab_python(),
+                    str(g.ROOT / "scripts" / "visualize.py"),
+                    str(data),
+                    "--all_clips",
+                    "--all",
+                    "--video",
+                ]
+
+                def video_done(video_code):
+                    if video_code != 0:
+                        self.write(f"dataset generated at {data}, but preview video creation failed")
+                        return
+                    if not any(video_dir.glob("clip_*.mp4")):
+                        self.write(f"dataset generated at {data}, but no preview videos were written to {video_dir}")
+                        return
+                    report_done(video_dir)
+
+                self.start(cmd, g.ssh_env(s), f"creating RGB preview videos ({s.name})...", video_done)
+                return
+            report_done()
 
         what = "running all steps" if stages == g.run_all_stages(s) else f"running step: {', '.join(stages)}"
         cmd = g.pipeline_command(s, config, stages=stages, prompts=looks, negative=negative)

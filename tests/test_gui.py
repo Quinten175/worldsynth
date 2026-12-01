@@ -77,6 +77,28 @@ def test_default_folders_follow_run_name(tmp_path):
     assert gui.pipeline_command(s, tmp_path / "c.yaml", tmp_path)[6:8] == ["--stages", "generate,prepare,send,fetch"]
 
 
+def test_generation_output_errors_detects_empty_and_complete_dataset(tmp_path):
+    assert gui.generation_output_errors(tmp_path) == [
+        "dataset.json",
+        "annotations/coco_rgb.json",
+        "clips/clip_*/clip.json",
+        "clips/clip_*/rgb/*.png",
+        "clips/clip_*/labels/*.json",
+    ]
+
+    (tmp_path / "dataset.json").touch()
+    (tmp_path / "annotations").mkdir()
+    (tmp_path / "annotations" / "coco_rgb.json").touch()
+    clip = tmp_path / "clips" / "clip_0000"
+    (clip / "rgb").mkdir(parents=True)
+    (clip / "labels").mkdir()
+    (clip / "clip.json").touch()
+    (clip / "rgb" / "000000.png").touch()
+    (clip / "labels" / "000000.json").touch()
+
+    assert gui.generation_output_errors(tmp_path) == []
+
+
 def test_run_config_merges_yaml_and_overrides(tmp_path):
     base = tmp_path / "base.yaml"
     base.write_text("dataset:\n  fps: 15\ncamera:\n  distance: [0.3, 0.5]\n")
@@ -175,7 +197,12 @@ def test_volume_fill_config_runs_generation_without_cad_or_pipeline_script(tmp_p
                     "scene_camera": "/Cell/Camera",
                     "physics_settle": True,
                 },
-                "volume_fill": {"enabled": True, "asset": str(asset), "count": 10},
+                "volume_fill": {
+                    "enabled": True,
+                    "asset": str(asset),
+                    "count": 10,
+                    "spawn": {"xform_path": "/Cell/Spawn"},
+                },
             }
         )
     )

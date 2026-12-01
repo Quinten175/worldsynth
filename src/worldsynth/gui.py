@@ -178,6 +178,23 @@ def dataset_path(s: GuiSettings, root: Path = ROOT) -> Path:
     return Path(s.dataset_dir).expanduser() if s.dataset_dir else root / "output" / s.name
 
 
+def generation_output_errors(dataset: Path) -> list[str]:
+    """Return expected generation artifacts missing from a dataset folder."""
+    required = (
+        ("dataset.json", dataset / "dataset.json"),
+        ("annotations/coco_rgb.json", dataset / "annotations" / "coco_rgb.json"),
+        ("clips/clip_*/clip.json", None),
+        ("clips/clip_*/rgb/*.png", None),
+        ("clips/clip_*/labels/*.json", None),
+    )
+    errors = []
+    for label, path in required:
+        exists = path.is_file() if path is not None else any(dataset.glob(label))
+        if not exists:
+            errors.append(label)
+    return errors
+
+
 def demos_export_path(s: GuiSettings, root: Path = ROOT) -> Path:
     """HDF5 that step 4 writes for recorded demos: the demos with the Cosmos camera images."""
     return Path(s.demos_out) if s.demos_out else dataset_path(s, root) / "demos_cosmos.hdf5"

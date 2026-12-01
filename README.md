@@ -246,14 +246,23 @@ cd ~/research/isaaclab/IsaacLab
 ```
 
 For sequential volume filling with a configured USD object and physics walls, edit the scene and asset paths in
-`configs/volume_fill.yaml`, then run:
+`configs/volume_fill.yaml`. Set `volume_fill.spawn.xform_path` to the target prim; WorldSynth finds its world-space
+bounding box and spawns parts randomly within `spawn.x/y` offsets from its center, at heights within `spawn.z` above
+its top. The x/y offsets are checked to remain inside the target bounds, and the walls are centered on the target.
+Then run:
 
 ```bash
 .venv/bin/python ../worldsynth/scripts/generate.py --config ../worldsynth/configs/volume_fill.yaml
 ```
 
+For an interactive Isaac Sim check, open the configured `scene.scene_usd` and run `test_phys_filling.py`; it reads the
+same volume-fill settings. This viewer only simulates the drops; it does not write a dataset. Set
+`WORLDSYNTH_CONFIG` to use a different YAML file.
+
 The mode registers each spawned object as a labeled WorldSynth part, so the generated dataset includes instance and
 COCO annotations. It requires `scene.physics_settle: true`; random clutter and part placement are bypassed.
+The GUI's Generate step writes the clip images, labels and COCO annotations to the dataset folder, then creates labeled
+preview videos under `viz/rgb/`. It reports an incomplete dataset instead of marking an empty output folder as done.
 
 Clip `i` always uses seed `(output.seed, i)`, so runs are reproducible and resume: finished clips in `output.dir` are
 kept, and re-running with a larger `dataset.num_clips` adds clips.

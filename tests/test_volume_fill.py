@@ -7,6 +7,13 @@ from worldsynth.config import load_config
 def _config(tmp_path, volume_fill):
     asset = tmp_path / "part.usd"
     asset.write_text("#usda 1.0\n")
+    volume_fill = volume_fill.copy()
+    volume_fill["spawn"] = {
+        "xform_path": "/World/Target",
+        "x": [-0.2, 0.2],
+        "y": [-0.2, 0.2],
+        **volume_fill.get("spawn", {}),
+    }
     path = tmp_path / "config.yaml"
     path.write_text(
         yaml.safe_dump(
@@ -25,7 +32,11 @@ def test_loads_valid_volume_fill_config(tmp_path):
             tmp_path,
             {
                 "count": 4,
-                "spawn": {"x": [1.0, 2.0], "y": [-1.0, 0.0], "z": [2.0, 3.0]},
+                "spawn": {
+                    "x": [-0.1, 0.1],
+                    "y": [-0.1, 0.1],
+                    "z": [2.0, 3.0],
+                },
             },
         )
     )
@@ -33,7 +44,9 @@ def test_loads_valid_volume_fill_config(tmp_path):
     assert config.volume_fill.enabled
     assert config.volume_fill.count == 4
     assert config.volume_fill.asset == str(tmp_path / "part.usd")
-    assert config.volume_fill.spawn.x == (1.0, 2.0)
+    assert config.volume_fill.spawn.xform_path == "/World/Target"
+    assert config.volume_fill.spawn.x == (-0.1, 0.1)
+    assert config.volume_fill.spawn.z == (2.0, 3.0)
 
 
 @pytest.mark.parametrize(
@@ -41,8 +54,10 @@ def test_loads_valid_volume_fill_config(tmp_path):
     [
         ({"count": 0}, "volume_fill.count"),
         ({"count": 1.5}, "volume_fill.count"),
-        ({"spawn": {"x": [2.0, 1.0]}}, "volume_fill.spawn.x"),
+        ({"spawn": {"xform_path": "World/Target"}}, "volume_fill.spawn.xform_path"),
+        ({"spawn": {"x": [0.2, -0.2]}}, "volume_fill.spawn.x"),
         ({"spawn": {"z": [float("nan"), 2.0]}}, "volume_fill.spawn.z"),
+        ({"spawn": {"z": [-0.1, 0.5]}}, "nonnegative height"),
         ({"drop_interval_seconds": 0}, "drop_interval_seconds"),
     ],
 )

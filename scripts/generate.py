@@ -13,36 +13,35 @@ import argparse
 import logging
 import sys
 
-from isaaclab.app import AppLauncher
+from isaaclab.app import add_launcher_args, launch_simulation
 
 parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("--config", default=None, help="YAML config (defaults apply when omitted).")
 parser.add_argument("--convert_only", action="store_true", help="Only convert the CAD files to USD and report them.")
 parser.add_argument("overrides", nargs="*", help="Config overrides, e.g. dataset.num_clips=10 output.overwrite=true")
-AppLauncher.add_app_launcher_args(parser)
+add_launcher_args(parser)
 args = parser.parse_args()
 # Isaac Lab's kit files disable the Replicator orchestrator for RL speed; synthetic data capture needs it.
 orchestrator = "--/exts/omni.replicator.core/Orchestrator/enabled=true"
 args.kit_args = f"{args.kit_args} {orchestrator}" if args.kit_args else orchestrator
-app = AppLauncher(args, enable_cameras=True).app
+args.require_kit = True
+args.enable_cameras = True
 
-from worldsynth.config import load_config
-from worldsynth.generate import load_parts, run
+with launch_simulation(None, args):
+    from worldsynth.config import load_config
+    from worldsynth.generate import load_parts, run
 
-# Kit routes Python logging into its own log at warning level; print our progress directly.
-logger = logging.getLogger("worldsynth")
-handler = logging.StreamHandler(sys.stdout)
-handler.setFormatter(logging.Formatter("[worldsynth] %(message)s"))
-logger.addHandler(handler)
-logger.setLevel(logging.INFO)
-logger.propagate = False
+    # Kit routes Python logging into its own log at warning level; print our progress directly.
+    logger = logging.getLogger("worldsynth")
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter("[worldsynth] %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
-cfg = load_config(args.config, args.overrides)
-try:
+    cfg = load_config(args.config, args.overrides)
     if args.convert_only:
         entries, categories = load_parts(cfg)
         print(f"{len(entries)} parts in {len(categories)} classes: {[c['name'] for c in categories]}")
     else:
         run(cfg)
-finally:
-    app.close()

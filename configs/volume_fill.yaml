@@ -12,14 +12,16 @@ dataset:
   rt_subframes: 8
   warmup_frames: 4
   annotations: [depth, segmentation]
+  edge_crease_angle: 30.0
+  edge_depth_jump: 0.02
   min_visible_fraction: 0.05
   coco_segmentation: rle
 scene:
-  scene_usd: /home/minorar/VLA_Project/vdl_env.usd
+  scene_usd: /home/minorar/VLA_Project/env/VDL_enviroment.usd
   scene_surface: /World/Cage_Right
   placement_z: 0.057
   surface_margin: 0.03
-  scene_camera: /World/Cage_Cam_Right
+  scene_camera: /World/Cage_Right_Cam
   scene_parts: null
   scene_parts_mode: place
   placement_in_view: true
@@ -74,13 +76,13 @@ volume_fill:
   count: 12
   mass: 0.5
   spawn:
-    x: [0.9, 1.1]
-    y: [-1.0, -0.8]
-    z: [2.5, 3.5]
-    rotation_xyz: [0.0, 0.0, 0.0]
+    xform_path: /World/Cage_Right
+    x: [-0.2, 0.2]
+    y: [-0.2, 0.2]
+    z: [1.5, 2.5]
+    rotation_xyz: [90.0, 0.0, 0.0]
     scale: 0.01
   walls:
-    center: [1.0, -0.9]
     size: [1.2, 0.9]
     thickness: 0.01
     min_z: 0.0

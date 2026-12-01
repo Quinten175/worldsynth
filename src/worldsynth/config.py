@@ -199,16 +199,20 @@ class RandomizationCfg:
 
 @dataclass
 class VolumeFillSpawnCfg:
-    x: Range = (0.9, 1.1)
-    y: Range = (-1.0, -0.8)
-    z: Range = (2.5, 3.5)
+    xform_path: str | None = None
+    """Scene USD prim whose world bounding box defines the spawn area."""
+    x: Range = (-0.2, 0.2)
+    """World x offset range from the target bounding-box center [m]."""
+    y: Range = (-0.2, 0.2)
+    """World y offset range from the target bounding-box center [m]."""
+    z: Range = (0.5, 1.5)
+    """Spawn height above the target prim's world bounding-box top [m]."""
     rotation_xyz: tuple[float, float, float] = (0.0, 0.0, -90.0)
     scale: float = 0.001
 
 
 @dataclass
 class VolumeFillWallsCfg:
-    center: tuple[float, float] = (1.0, -0.9)
     size: tuple[float, float] = (1.2, 0.9)
     thickness: float = 0.01
     min_z: float = 0.0
@@ -338,6 +342,8 @@ def _validate_volume_fill(cfg: WorldSynthCfg) -> None:
         raise ValueError("volume_fill.category cannot be empty")
     if not isinstance(fill.count, int) or isinstance(fill.count, bool) or fill.count < 1:
         raise ValueError(f"volume_fill.count must be at least 1, got {fill.count}")
+    if not isinstance(fill.spawn.xform_path, str) or not fill.spawn.xform_path.startswith("/"):
+        raise ValueError("volume_fill.spawn.xform_path must be an absolute USD prim path")
     if not _all_finite((fill.mass, fill.spawn.scale)) or fill.mass <= 0 or fill.spawn.scale <= 0:
         raise ValueError("volume_fill.mass and volume_fill.spawn.scale must be positive")
     times = (fill.initial_wait_seconds, fill.drop_interval_seconds, fill.settle_seconds)
@@ -354,20 +360,16 @@ def _validate_volume_fill(cfg: WorldSynthCfg) -> None:
     for name, bounds in (("x", fill.spawn.x), ("y", fill.spawn.y), ("z", fill.spawn.z)):
         if not isinstance(bounds, tuple) or len(bounds) != 2 or not _all_finite(bounds) or bounds[0] > bounds[1]:
             raise ValueError(f"volume_fill.spawn.{name} must be an ordered [min, max] range")
+    if fill.spawn.z[0] < 0:
+        raise ValueError("volume_fill.spawn.z must be a nonnegative height above the target")
     if (
         not isinstance(fill.spawn.rotation_xyz, tuple)
         or len(fill.spawn.rotation_xyz) != 3
         or not _all_finite(fill.spawn.rotation_xyz)
     ):
         raise ValueError("volume_fill.spawn.rotation_xyz must have three angles")
-    if (
-        not isinstance(fill.walls.center, tuple)
-        or not isinstance(fill.walls.size, tuple)
-        or len(fill.walls.center) != 2
-        or len(fill.walls.size) != 2
-        or not _all_finite((*fill.walls.center, *fill.walls.size))
-    ):
-        raise ValueError("volume_fill.walls.center and size must each have two values")
+    if not isinstance(fill.walls.size, tuple) or len(fill.walls.size) != 2 or not _all_finite(fill.walls.size):
+        raise ValueError("volume_fill.walls.size must have two values")
     if (
         not _all_finite((fill.walls.thickness, fill.walls.min_z, fill.walls.max_z))
         or min(fill.walls.size) <= 0

@@ -129,6 +129,7 @@ class WorkcellScene:
         self.scene_labels: dict[str, int] = {}
         self.scene_camera: tuple[np.ndarray, float, float] | None = None
         """World transform, focal length and horizontal aperture of the chosen scene camera."""
+        self.scene_root_prim: str | None = None
         self.horizontal_aperture = HORIZONTAL_APERTURE
         self.scene_parts: list[ScenePart] = []
         self.physics_collision_root = "/World/Workcell"
@@ -179,6 +180,7 @@ class WorkcellScene:
         if not sc.scene_surface:
             raise ValueError("scene.scene_surface is required with scene.scene_usd (the prim to place parts on)")
         info = scene_info.inspect(sc.scene_usd)
+        self.scene_root_prim = info.root_prim
         root = UsdGeom.Xform.Define(self.stage, scene_info.SCENE_ROOT).GetPrim()
         set_transform(root, scene_info.correction(info.meters_per_unit, info.up_axis))
         root.GetReferences().AddReference(sc.scene_usd, info.root_prim)
@@ -431,7 +433,8 @@ class WorkcellScene:
         import trimesh
 
         walls = self.cfg.volume_fill.walls
-        center_x, center_y = walls.center
+        lo, hi = self.volume_fill_spawn_bounds()
+        center_x, center_y = 0.5 * (lo[:2] + hi[:2])
         size_x, size_y = walls.size
         min_x, max_x = center_x - size_x / 2, center_x + size_x / 2
         min_y, max_y = center_y - size_y / 2, center_y + size_y / 2
@@ -450,6 +453,31 @@ class WorkcellScene:
             self._create_collision_mesh(
                 f"/World/Physics/Static/volume_wall_{index:02d}", vertices, np.asarray(mesh.faces), "convexHull"
             )
+
+    def volume_fill_spawn_bounds(self) -> tuple[np.ndarray, np.ndarray]:
+        """Return the configured target prim's world-space bounding box in meters, z up."""
+        path = self.cfg.volume_fill.spawn.xform_path
+        if self.scene_root_prim and path != scene_info.SCENE_ROOT and not path.startswith(scene_info.SCENE_ROOT + "/"):
+            path = scene_info.stage_path(path, self.scene_root_prim)
+        prim = self.stage.GetPrimAtPath(path)
+        if not prim.IsValid():
+            raise ValueError(f"volume_fill.spawn.xform_path {path!r} was not found in the scene")
+        cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+        bounds = cache.ComputeWorldBound(prim).ComputeAlignedRange()
+        if bounds.IsEmpty():
+            raise ValueError(f"volume_fill.spawn.xform_path {path!r} has no world-space bounds")
+        lo, hi = np.array(bounds.GetMin(), dtype=float), np.array(bounds.GetMax(), dtype=float)
+        if not np.all(np.isfinite(lo)) or not np.all(np.isfinite(hi)):
+            raise ValueError(f"volume_fill.spawn.xform_path {path!r} has non-finite world-space bounds")
+        half_extent = 0.5 * (hi - lo)
+        for axis, index in (("x", 0), ("y", 1)):
+            offsets = getattr(self.cfg.volume_fill.spawn, axis)
+            if offsets[0] < -half_extent[index] or offsets[1] > half_extent[index]:
+                raise ValueError(
+                    f"volume_fill.spawn.{axis} range {offsets} extends outside the target "
+                    f"bounding box (valid offsets: [-{half_extent[index]:.3f}, {half_extent[index]:.3f}] m)"
+                )
+        return lo, hi
 
     def add_part(
         self,
