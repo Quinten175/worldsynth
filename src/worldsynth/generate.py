@@ -465,6 +465,7 @@ def run(cfg: WorldSynthCfg):
                 data["depth"],
                 data["instance"],
                 data["instance_paths"],
+                data["distance"],
                 objects,
                 t_cam,
                 k,
