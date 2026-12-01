@@ -348,6 +348,7 @@ Per clip (all ranges in the config):
     rgb/000000.png
     rgb_cosmos/000000.png      after the Cosmos import (rgb_cosmos_<look>/ with several looks per clip)
     depth/000000.png           uint16, millimeters to the image plane, 0 = invalid
+    distance/000000.png        uint16, millimeters to the camera, 0 = invalid (when requested)
     instance/000000.png        uint16, per-clip instance_id of the parts, 0 = background
     semantic/000000.png        uint8, class_id, 0 = background
     segmentation/000000.png    uint16, whole scene (parts, scene objects 1000+, clutter 2000+); Cosmos seg control

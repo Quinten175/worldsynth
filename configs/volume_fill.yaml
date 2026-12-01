@@ -2,7 +2,7 @@
 cad: {dir: null, cache_dir: /home/minorar/worldsynth/cache/usd, units: m, class_from: file, tessellation_lod: 2}
 output: {dir: /home/minorar/worldsynth/output, seed: 0, overwrite: false}
 dataset:
-  num_clips: 1
+  num_clips: 1000
   frames_per_clip: 1
   fps: 20
   resolution: [1248, 720]
@@ -12,6 +12,8 @@ dataset:
   rt_subframes: 8
   warmup_frames: 4
   annotations: [depth, segmentation]
+  edge_crease_angle: 30.0
+  edge_depth_jump: 0.02
   min_visible_fraction: 0.05
   coco_segmentation: rle
 scene:
