@@ -28,7 +28,7 @@ def segmentation_edges(segmentation: np.ndarray) -> np.ndarray:
     edges[:-1, :] |= vertical
     return edges.astype(np.uint8) * 255
 
-
+# repositories
 @dataclass
 class SceneObject:
     """A labelled part instance in the current clip."""
@@ -144,12 +144,14 @@ class FrameWriter:
         background_ids: dict[str, int] | None = None,
         min_visible_fraction: float = 0.05,
         edges: np.ndarray | None = None,
+        distance: np.ndarray | None = None,
     ) -> dict:
         """Write all outputs of one frame and return its label dict.
 
         Args:
             rgb: Color image [H, W, 3], uint8, RGB order.
             depth: Distance to the image plane [m], [H, W].
+            distance: Euclidean distance to the camera [m], [H, W].
             instance_raw: Renderer instance ids, [H, W].
             instance_paths: Renderer instance id to labelled prim path.
             normals_world: World-frame normals [H, W, 3].
@@ -186,6 +188,8 @@ class FrameWriter:
         self._imwrite(clip_dir / "semantic" / f"{name}.png", class_of[instance])
         if depth is not None:
             self._imwrite(clip_dir / "depth" / f"{name}.png", L.encode_depth_mm(depth))
+        if distance is not None:
+            self._imwrite(clip_dir / "distance" / f"{name}.png", L.encode_depth_mm(distance))
         t_world_cam = t_world_cam_usd @ USD_TO_CV
         t_cam_world = np.linalg.inv(t_world_cam)
         if normals_world is not None:
@@ -242,6 +246,7 @@ class FrameWriter:
             "files": {
                 "rgb": f"rgb/{name}.png",
                 "depth": f"depth/{name}.png" if depth is not None else None,
+                "distance": f"distance/{name}.png" if distance is not None else None,
                 "instance": f"instance/{name}.png",
                 "semantic": f"semantic/{name}.png",
                 "segmentation": f"segmentation/{name}.png" if background_ids is not None else None,

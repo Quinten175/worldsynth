@@ -104,7 +104,7 @@ class Capture:
         else:
             raise ValueError(f"dataset.renderer must be realtime or pathtracing, got {ds.renderer!r}")
         self.rp = rep.create.render_product(CAMERA_PATH, tuple(ds.resolution))
-        names = {"rgb": "rgb", "instance": "instance_segmentation"}
+        names = {"rgb": "rgb", "instance": "instance_segmentation", "distance": "distance_to_camera"}
         self.want = set(ds.annotations)
         self.edge_params = (ds.edge_crease_angle, ds.edge_depth_jump)
         # edges are computed from depth and normals, so those are rendered for them even when not saved
@@ -137,6 +137,7 @@ class Capture:
             out["edges"] = L.edge_image(out["instance"], depth, normals, crease_angle=crease, depth_jump=jump)
         out["depth"] = depth if "depth" in self.want else None
         out["normals"] = normals if "normals" in self.want else None
+        out["distance"] = self.annotators["distance"].get_data() if "distance" in self.want else None
         return out
 
 
@@ -469,6 +470,7 @@ def run(cfg: WorldSynthCfg):
                 k,
                 normals_world=data["normals"],
                 edges=data["edges"],
+                distance=data["distance"],
                 background_ids=background if "segmentation" in ds.annotations else None,
                 min_visible_fraction=ds.min_visible_fraction,
             )

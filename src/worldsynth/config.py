@@ -63,7 +63,8 @@ class DatasetCfg:
     """Frames rendered and discarded after building a clip so materials and textures are loaded."""
     annotations: list[str] = field(default_factory=lambda: ["depth", "segmentation", "edges"])
     """Optional outputs besides rgb, instance/semantic masks and the box/pose labels (always written):
-    ``depth``, ``segmentation`` (whole scene, needed for the Cosmos seg control), ``normals`` and ``edges``
+    ``depth``, ``distance`` (Euclidean distance to the camera), ``segmentation`` (whole scene, needed for the Cosmos
+    seg control), ``normals`` and ``edges``
     (geometry edges for the Cosmos edge control: instance outlines, depth steps and surface creases computed from
     the rendered depth and normals, without the materials' reflections; see ``edge_crease_angle``. If not computed,
     segmentation boundaries are written instead)."""

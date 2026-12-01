@@ -77,6 +77,7 @@ def test_frame_writer_outputs(tmp_path):
         K,
         background_ids={"/World/Workcell/Table": 1001},
         edges=edges,
+        distance=np.full((h, w), 1.25, np.float32),
     )
     writer.close()
     (o,) = label["objects"]
@@ -93,9 +94,11 @@ def test_frame_writer_outputs(tmp_path):
     assert set(np.unique(edges)) <= {0, 255}
     assert np.count_nonzero(edges) > 0
     assert label["files"]["edges"] == "edges/000000.png"
+    assert label["files"]["distance"] == "distance/000000.png"
     assert (L.rle_decode(o["mask_rle"]) == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
+    assert cv2.imread(str(tmp_path / "distance" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1250
 
 
 def test_segmentation_edges_mark_label_transitions():
