@@ -200,7 +200,8 @@ def test_volume_fill_config_runs_generation_without_cad_or_pipeline_script(tmp_p
                 "volume_fill": {
                     "enabled": True,
                     "asset": str(asset),
-                    "count": 10,
+                    "min_count": 8,
+                    "max_count": 12,
                     "spawn": {"xform_path": "/Cell/Spawn"},
                 },
             }

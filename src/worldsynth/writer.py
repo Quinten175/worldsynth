@@ -203,6 +203,7 @@ class FrameWriter:
             t_cam_obj = t_cam_world @ o.T_world_obj
             amodal_total, amodal_inside, amodal_box = rasterize_mesh(k, t_cam_obj, o.vertices, o.faces, w, h)
             visible = min(1.0, area / amodal_total) if amodal_total else 1.0
+            occlusion = min(1.0, max(0.0, 1.0 - area / amodal_inside)) if amodal_inside else 0.0
             corners = L.box_corners(o.bbox_min, o.bbox_max)
             corners_cam = L.transform_points(t_cam_obj, corners)
             center_cam = L.transform_points(t_cam_obj, ((o.bbox_min + o.bbox_max) / 2)[None])[0]
@@ -217,6 +218,7 @@ class FrameWriter:
                     "bbox_2d_amodal": amodal_box,
                     "pixel_area": area,
                     "visible_fraction": round(visible, 4),
+                    "occlusion_fraction": round(occlusion, 4),
                     "truncation": round(1.0 - amodal_inside / amodal_total, 4) if amodal_total else 0.0,
                     "ignore": bool(visible < min_visible_fraction or area < MIN_PIXEL_AREA),
                     "mask_rle": L.rle_encode(mask),
@@ -226,6 +228,7 @@ class FrameWriter:
                         "quaternion_wxyz": matrix_to_quat(t_cam_obj[:3, :3]).tolist(),
                         "T_world_obj": o.T_world_obj.tolist(),
                     },
+                    "distance_camera_m": round(float(np.linalg.norm(center_cam)), 6),
                     "bbox_3d": {
                         "min_obj": o.bbox_min.tolist(),
                         "max_obj": o.bbox_max.tolist(),

@@ -155,7 +155,7 @@ def sample_clip(
         lo, hi = scene.volume_fill_spawn_bounds()
         center = 0.5 * (lo + hi)
         parts = []
-        for _ in range(cfg.volume_fill.count):
+        for _ in range(R.randint(rng, (cfg.volume_fill.min_count, cfg.volume_fill.max_count))):
             position = np.array([
                 center[0] + R.uniform(rng, spawn.x),
                 center[1] + R.uniform(rng, spawn.y),
@@ -351,6 +351,7 @@ def _clip_record(clip: dict, entries: list[PartEntry], objects: list[SceneObject
 def run(cfg: WorldSynthCfg):
     import omni.usd
 
+    cfg.output.prepare_seed()
     out = Path(cfg.output.dir)
     if out.exists() and cfg.output.overwrite:
         shutil.rmtree(out)
@@ -383,6 +384,14 @@ def run(cfg: WorldSynthCfg):
         "conventions": {
             "camera": "OpenCV (x right, y down, z forward); T_world_cam maps camera to world",
             "pose": "T_cam_obj maps the part frame (CAD file frame in meters) to the camera frame",
+            "bbox_3d": (
+                "min_obj and max_obj are object-frame bounds in meters; "
+                "center_cam and corners_cam are in the camera frame"
+            ),
+            "occlusion_fraction": (
+                "fraction of the in-frame amodal silhouette hidden by other geometry; 0 = fully visible"
+            ),
+            "distance_camera_m": "Euclidean camera-to-object-center distance in meters",
             "depth": "depth/*.png uint16, distance to the image plane in millimeters, 0 = invalid",
             "instance": "instance/*.png uint16, per-clip instance_id, 0 = background or clutter",
             "semantic": "semantic/*.png uint8, class_id from categories, 0 = background",

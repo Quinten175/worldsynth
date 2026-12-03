@@ -62,6 +62,8 @@ def test_frame_writer_outputs(tmp_path):
     _, _, box = rasterize_mesh(K, t_cam_obj, v, f, w, h)
     raw = np.full((h, w), 3, dtype=np.int64)
     raw[box[1] : box[3], box[0] : box[2]] = 7
+    midpoint_x = (box[0] + box[2]) // 2
+    raw[box[1] : box[3], box[0] : midpoint_x] = 3  # simulate half the object being occluded
     obj = SceneObject(1, "cube", 1, "/World/Parts/part_000", "cube", v, f, v.min(0), v.max(0), t_world_obj)
     edges = L.edge_image(raw)
     writer = FrameWriter(num_workers=2)
@@ -80,11 +82,17 @@ def test_frame_writer_outputs(tmp_path):
     )
     writer.close()
     (o,) = label["objects"]
-    assert o["bbox_2d"] == box
-    assert o["visible_fraction"] == pytest.approx(1.0, abs=0.02)
+    instance_mask = L.rle_decode(o["mask_rle"])
+    assert o["bbox_2d"] == L.bbox_from_mask(instance_mask)
+    assert o["visible_fraction"] == pytest.approx(0.5, abs=0.05)
+    assert o["occlusion_fraction"] == pytest.approx(0.5, abs=0.05)
     np.testing.assert_allclose(o["pose"]["T_cam_obj"], t_cam_obj, atol=1e-9)
     # z of the object center in the camera frame = camera height - object center height
     assert o["bbox_3d"]["center_cam"][2] == pytest.approx(1.0)
+    np.testing.assert_allclose(o["bbox_3d"]["min_obj"], v.min(0))
+    np.testing.assert_allclose(o["bbox_3d"]["max_obj"], v.max(0))
+    assert len(o["bbox_3d"]["corners_cam"]) == 8
+    assert o["distance_camera_m"] == pytest.approx(1.0)
     inst = cv2.imread(str(tmp_path / "instance" / "000000.png"), cv2.IMREAD_UNCHANGED)
     seg = cv2.imread(str(tmp_path / "segmentation" / "000000.png"), cv2.IMREAD_UNCHANGED)
     edges = cv2.imread(str(tmp_path / "edges" / "000000.png"), cv2.IMREAD_UNCHANGED)
@@ -93,7 +101,7 @@ def test_frame_writer_outputs(tmp_path):
     assert set(np.unique(edges)) <= {0, 255}
     assert np.count_nonzero(edges) > 0
     assert label["files"]["edges"] == "edges/000000.png"
-    assert (L.rle_decode(o["mask_rle"]) == (inst == 1)).all()
+    assert (instance_mask == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
 

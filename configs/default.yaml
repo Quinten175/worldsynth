@@ -13,7 +13,8 @@ cad:
 
 output:
   dir: output/run_000
-  seed: 0                     # clip i uses seed (seed, i): runs are reproducible and resumable
+  seed: 0                     # fixed seed; clip i uses seed (seed, i)
+  random_seed: false           # true: choose a fresh seed each run; use overwrite or a new folder to replace clips
   overwrite: false            # false: finished clips in output.dir are kept, the rest is generated
 
 dataset:

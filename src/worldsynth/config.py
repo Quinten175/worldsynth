@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import secrets
 import types
 import typing
 from dataclasses import dataclass, field
@@ -38,7 +39,12 @@ class CadCfg:
 class OutputCfg:
     dir: str = "output/run_000"
     seed: int = 0
+    random_seed: bool = False
     overwrite: bool = False
+
+    def prepare_seed(self) -> None:
+        if self.random_seed:
+            self.seed = secrets.randbits(64)
 
 
 @dataclass
@@ -224,7 +230,8 @@ class VolumeFillCfg:
     enabled: bool = False
     asset: str | None = None
     category: str = "Yoke"
-    count: int = 10
+    min_count: int = 5
+    max_count: int = 15
     mass: float = 0.5
     spawn: VolumeFillSpawnCfg = field(default_factory=VolumeFillSpawnCfg)
     walls: VolumeFillWallsCfg = field(default_factory=VolumeFillWallsCfg)
@@ -317,6 +324,8 @@ def load_config(path: str | Path | None, overrides: list[str] | None = None) -> 
             node = node.setdefault(p, {})
         node[leaf] = yaml.safe_load(value)
     cfg = _build(WorldSynthCfg, data)
+    if not isinstance(cfg.output.random_seed, bool):
+        raise ValueError(f"output.random_seed must be a boolean, got {cfg.output.random_seed!r}")
     cfg.cad.dir = _resolve(base, cfg.cad.dir) if cfg.cad.dir else None
     cfg.cad.cache_dir = _resolve(base, cfg.cad.cache_dir)
     cfg.output.dir = _resolve(base, cfg.output.dir)
@@ -340,8 +349,15 @@ def _validate_volume_fill(cfg: WorldSynthCfg) -> None:
         raise ValueError("volume_fill.asset must be a USD file")
     if not isinstance(fill.category, str) or not fill.category.strip():
         raise ValueError("volume_fill.category cannot be empty")
-    if not isinstance(fill.count, int) or isinstance(fill.count, bool) or fill.count < 1:
-        raise ValueError(f"volume_fill.count must be at least 1, got {fill.count}")
+    for name in ("min_count", "max_count"):
+        count = getattr(fill, name)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            raise ValueError(f"volume_fill.{name} must be an integer of at least 1, got {count}")
+    if fill.min_count > fill.max_count:
+        raise ValueError(
+            f"volume_fill.min_count must be no greater than max_count, got "
+            f"{fill.min_count} > {fill.max_count}"
+        )
     if not isinstance(fill.spawn.xform_path, str) or not fill.spawn.xform_path.startswith("/"):
         raise ValueError("volume_fill.spawn.xform_path must be an absolute USD prim path")
     if not _all_finite((fill.mass, fill.spawn.scale)) or fill.mass <= 0 or fill.spawn.scale <= 0:
