@@ -104,7 +104,9 @@ class Capture:
         else:
             raise ValueError(f"dataset.renderer must be realtime or pathtracing, got {ds.renderer!r}")
         self.rp = rep.create.render_product(CAMERA_PATH, tuple(ds.resolution))
-        names = {"rgb": "rgb", "instance": "instance_segmentation"}
+        # instance_id_segmentation maps every mesh prim path directly (unlike semantic instance_segmentation, which
+        # drops labels of parts added after SimulationContext initializes in physics-settled runs)
+        names = {"rgb": "rgb", "instance": "instance_id_segmentation"}
         self.want = set(ds.annotations)
         self.edge_params = (ds.edge_crease_angle, ds.edge_depth_jump)
         # edges are computed from depth and normals, so those are rendered for them even when not saved
@@ -114,7 +116,7 @@ class Capture:
             names["normals"] = "normals"
         self.annotators = {}
         for key, anno in names.items():
-            kwargs = {"init_params": {"colorize": False}} if anno == "instance_segmentation" else {}
+            kwargs = {"init_params": {"colorize": False}} if anno == "instance_id_segmentation" else {}
             a = rep.AnnotatorRegistry.get_annotator(anno, **kwargs)
             a.attach(self.rp)
             self.annotators[key] = a

@@ -177,19 +177,26 @@ class FrameWriter:
 
         # renderer ids -> our per-clip instance ids (0 = background, unlabelled geometry and clutter)
         by_path = {o.prim_path: o for o in objects}
-        lut = np.zeros(max(instance_paths, default=0) + 1, dtype=np.uint16)
+        # extra trailing 0 slot so renderer ids outside instance_paths map to background, never to the last id
+        lut = np.zeros(max(instance_paths, default=0) + 2, dtype=np.uint16)
         for rid, path in instance_paths.items():
             obj = by_path.get(path) or next((o for o in objects if path.startswith(o.prim_path + "/")), None)
             if obj is not None:
                 lut[rid] = obj.instance_id
-        raw = np.minimum(instance_raw, len(lut) - 1)  # ids missing from the mapping count as background
+        raw = np.where((instance_raw >= 0) & (instance_raw < len(lut) - 1), instance_raw, len(lut) - 1)
         instance = lut[raw]
         scene_segmentation = instance
         if background_ids is not None:
             seg_lut = lut.copy()
+            bg_prefixes = sorted(background_ids.items(), key=lambda kv: len(kv[0]), reverse=True)
             for rid, path in instance_paths.items():
-                if path in background_ids:
-                    seg_lut[rid] = background_ids[path]
+                if seg_lut[rid]:
+                    continue
+                bid = background_ids.get(path)
+                if bid is None:
+                    bid = next((v for prefix, v in bg_prefixes if path.startswith(prefix + "/")), None)
+                if bid is not None:
+                    seg_lut[rid] = bid
             scene_segmentation = seg_lut[raw]
             self._imwrite(clip_dir / "segmentation" / f"{name}.png", scene_segmentation)
         self._imwrite(clip_dir / "edges" / f"{name}.png", segmentation_edges(scene_segmentation))

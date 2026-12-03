@@ -120,3 +120,50 @@ def test_segmentation_edges_mark_label_transitions():
     assert set(np.unique(edges)) == {0, 255}
     assert edges[0, 1] == edges[0, 2] == 255
     assert edges[1, 2] == edges[1, 3] == 255
+
+
+def test_frame_writer_unknown_ids_become_background_and_bg_matches_descendants(tmp_path):
+    h, w = 240, 320
+    v, f = _box((0.1, 0.1, 0.1))
+    t_bot = np.eye(4)
+    t_bot[:3, 3] = [0.0, 0.0, 0.05]
+    t_top = np.eye(4)
+    t_top[:3, 3] = [0.03, 0.0, 0.16]
+    cam_usd = look_at([0.0, 0.0, 1.05], [0.0, 0.0, 0.0], up=(0.0, 1.0, 0.0))
+    t_cam_world = np.linalg.inv(cam_usd @ USD_TO_CV)
+    _, _, _, mask_bot = rasterize_mesh(K, t_cam_world @ t_bot, v, f, w, h, return_mask=True)
+    _, _, _, mask_top = rasterize_mesh(K, t_cam_world @ t_top, v, f, w, h, return_mask=True)
+    # rid 99 is missing from instance_paths (> max rid) and must map to background (0), never to rid 7
+    raw = np.full((h, w), 3, dtype=np.int64)
+    raw[0:20, 0:20] = 99
+    raw[mask_bot] = 5
+    raw[mask_top] = 7
+    o_bot = SceneObject(1, "cube", 1, "/World/Parts/part_000", "cube", v, f, v.min(0), v.max(0), t_bot)
+    o_top = SceneObject(2, "cube", 1, "/World/Parts/part_001", "cube", v, f, v.min(0), v.max(0), t_top)
+    writer = FrameWriter(num_workers=2)
+    label = writer.write(
+        tmp_path,
+        0,
+        np.zeros((h, w, 3), np.uint8),
+        np.full((h, w), 1.0, np.float32),
+        raw,
+        {
+            3: "/World/Scene/Cage/Mesh",
+            5: "/World/Parts/part_000/geom/asset/mesh",
+            7: "/World/Parts/part_001/geom/asset/mesh",
+        },
+        [o_bot, o_top],
+        cam_usd,
+        K,
+        background_ids={"/World/Scene/Cage": 1001},
+        stacking={"min_px": 20, "min_fraction": 0.01},
+    )
+    writer.close()
+    inst = cv2.imread(str(tmp_path / "instance" / "000000.png"), cv2.IMREAD_UNCHANGED)
+    seg = cv2.imread(str(tmp_path / "segmentation" / "000000.png"), cv2.IMREAD_UNCHANGED)
+    assert (inst[0:20, 0:20] == 0).all()
+    assert (seg[0:20, 0:20] == 0).all()
+    assert seg[h - 1, w - 1] == 1001  # descendant mesh matched /World/Scene/Cage
+    by_id = {o["instance_id"]: o for o in label["objects"]}
+    assert by_id[2]["is_top"] and by_id[2]["layer"] == 0 and by_id[2]["covers"]
+    assert not by_id[1]["is_top"] and by_id[1]["layer"] == 1 and "2" in by_id[1]["occluded_by"]
