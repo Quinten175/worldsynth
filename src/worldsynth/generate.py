@@ -400,6 +400,8 @@ def run(cfg: WorldSynthCfg):
             "edges": "edges/*.png uint8, white boundaries between neighboring segmentation IDs",
             "normals": "normals/*.png RGB = (n + 1) / 2 * 255, camera frame",
             "edges": "edges/*.png uint8, geometry edges or (when unavailable) segmentation boundaries",
+            "stacking": "per object: occluded_by / covers {instance_id: px}, occluded_by_scene [px], "
+            "layer (0 = nothing lies on it), is_top, mask_amodal_rle (whole silhouette incl. hidden parts)",
             "bbox_2d": "[x_min, y_min, x_max, y_max] in pixels, max exclusive",
         },
         "coco_segmentation": cfg.dataset.coco_segmentation,
@@ -481,6 +483,11 @@ def run(cfg: WorldSynthCfg):
                 k,
                 normals_world=data["normals"],
                 edges=data["edges"],
+                stacking=(
+                    {"min_px": ds.stacking_min_px, "min_fraction": ds.stacking_min_fraction}
+                    if "stacking" in ds.annotations
+                    else None
+                ),
                 background_ids=background if "segmentation" in ds.annotations else None,
                 min_visible_fraction=ds.min_visible_fraction,
             )

@@ -67,15 +67,20 @@ class DatasetCfg:
     """Render subframes per captured frame; more removes RTX denoiser ghosting after scene changes."""
     warmup_frames: int = 4
     """Frames rendered and discarded after building a clip so materials and textures are loaded."""
-    annotations: list[str] = field(default_factory=lambda: ["depth", "segmentation", "edges"])
+    annotations: list[str] = field(default_factory=lambda: ["depth", "segmentation", "edges", "stacking"])
     """Optional outputs besides rgb, instance/semantic masks and the box/pose labels (always written):
-    ``depth``, ``segmentation`` (whole scene, needed for the Cosmos seg control), ``normals`` and ``edges``
+    ``depth``, ``segmentation`` (whole scene, needed for the Cosmos seg control), ``normals``, ``edges``
     (geometry edges for the Cosmos edge control: instance outlines, depth steps and surface creases computed from
     the rendered depth and normals, without the materials' reflections; see ``edge_crease_angle``. If not computed,
-    segmentation boundaries are written instead)."""
+    segmentation boundaries are written instead) and ``stacking`` (per part: which parts cover it and which it covers,
+    its layer in the pile and ``is_top`` when nothing lies on it, plus the amodal mask; see ``stacking_min_px``)."""
     edge_crease_angle: float = 30.0
     """Smallest bend between neighbouring surface normals drawn as an edge [deg]. Lower adds softer creases (and
     eventually facets of curved surfaces), higher keeps only sharp edges."""
+    stacking_min_px: int = 50
+    """A part counts as covered by another when that one hides at least this many pixels of it ..."""
+    stacking_min_fraction: float = 0.01
+    """... and at least this share of its silhouette (smaller overlaps are edge pixels, not parts lying on it)."""
     edge_depth_jump: float = 0.02
     """Smallest depth step between neighbouring pixels drawn as an edge, relative to the nearer depth."""
     min_visible_fraction: float = 0.05

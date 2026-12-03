@@ -141,6 +141,8 @@ class GuiSettings:
     """How hard Cosmos follows the prompt."""
     control_guidance: float = 1.5
     """How hard Cosmos follows the controls; above about 3 the parts look flat."""
+    pick_images: str = "rgb"
+    """Images of the pick COCO export: ``rgb`` (Isaac Sim), ``rgb_cosmos`` or ``rgb+rgb_cosmos``."""
     first_frame: bool = False
     """Keep the render as the first frame of each clip and generate the rest from it: keeps the part details, but
     the look stays close to the render."""
@@ -644,6 +646,12 @@ def demo_preview(s: GuiSettings) -> tuple[np.ndarray, str]:
         img = draw(img, {"camera": {}, "objects": objs})
         extra = f"segmentation ids {ids}"
     return img, f"{name} / {cam}, frame 0 ({n_demos} demos, {n_frames} frames in this one; {extra})"
+
+
+def pick_export_command(s: GuiSettings, root: Path = ROOT, python: str | None = None) -> list[str]:
+    """Command that exports the dataset as COCO with <class>_top / <class>_covered (scripts/export_pick_coco.py)."""
+    return [python or isaaclab_python(), str(root / "scripts" / "export_pick_coco.py"), str(dataset_path(s, root)),
+            "--image_dir", *s.pick_images.split("+")]  # fmt: skip
 
 
 def single_control(s: GuiSettings) -> str | None:

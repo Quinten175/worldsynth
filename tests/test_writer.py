@@ -79,6 +79,7 @@ def test_frame_writer_outputs(tmp_path):
         K,
         background_ids={"/World/Workcell/Table": 1001},
         edges=edges,
+        stacking={"min_px": 50, "min_fraction": 0.01},
     )
     writer.close()
     (o,) = label["objects"]
@@ -104,6 +105,11 @@ def test_frame_writer_outputs(tmp_path):
     assert (instance_mask == (inst == 1)).all()
     assert json.loads((tmp_path / "labels" / "000000.json").read_text())["objects"][0]["instance_id"] == 1
     assert cv2.imread(str(tmp_path / "depth" / "000000.png"), cv2.IMREAD_UNCHANGED)[0, 0] == 1000
+    # stacking labels: the lone part is on top (occluded only by scene geometry), and its amodal mask matches the box
+    assert o["is_top"] and o["layer"] == 0 and o["occluded_by"] == {} and o["covers"] == {}
+    assert o["occluded_by_scene"] > 0
+    amodal = L.rle_decode(o["mask_amodal_rle"])
+    assert L.bbox_from_mask(amodal) == box
 
 
 def test_segmentation_edges_mark_label_transitions():

@@ -249,6 +249,8 @@ def test_validate(tmp_path):
     assert gui.single_control(_settings(tmp_path, cosmos_model="Cosmos3-Nano")) is None
     assert gui.single_control(dataclasses.replace(sim, edge_weight=0.2, depth_weight=0.8)) == "depth"
     assert "Sim-Transfer" in gui.connection_check_command(sim)[-1]
+    cmd = gui.pick_export_command(dataclasses.replace(sim, pick_images="rgb+rgb_cosmos"), tmp_path, python="py")
+    assert cmd[1].endswith("export_pick_coco.py") and cmd[-3:] == ["--image_dir", "rgb", "rgb_cosmos"]
 
 
 def test_ssh_env_passes_password_only_through_askpass(tmp_path, monkeypatch):
@@ -349,7 +351,7 @@ def test_qt_window_round_trips_settings(tmp_path, monkeypatch):
         prompt="configs/cosmos/prompts/machine_shop.json", config_overrides={"dataset.fps": "15"},
         edge_weight=0.8, depth_weight=1.0, seg_weight=0.25, blur_weight=0.4, blur_strength="low",
         edge_source="cosmos", guidance=4.5, control_guidance=2.25, first_frame=True,
-        cosmos_model="Cosmos3-Nano-Sim-Transfer",
+        cosmos_model="Cosmos3-Nano-Sim-Transfer", pick_images="rgb_cosmos",
     )  # fmt: skip
     win.apply_settings(s)
     assert win.settings() == s  # every field reaches a widget and comes back unchanged

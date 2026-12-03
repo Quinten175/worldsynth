@@ -891,6 +891,17 @@ class MainWindow(QMainWindow):
         
         f.addRow("", label("all other settings: Configuration tab"))
 
+        f = self.section("Pick training data")
+        self.pick_box = QComboBox()
+        self.pick_box.addItems(["rgb", "rgb_cosmos", "rgb+rgb_cosmos"])
+        export = QPushButton("Export pick COCO")
+        export.clicked.connect(self.export_pick_coco)
+        f.addRow("Images", hbox(self.bind("pick_images", self.pick_box), export))
+        f.addRow("", label("COCO with &lt;class&gt;_top (nothing lies on the part) and &lt;class&gt;_covered, from "
+                           "the stacking labels; written to &lt;dataset&gt;/annotations/coco_pick_&lt;images&gt;.json. "
+                           "See them: Videos tab, Isaac Sim clip, view 'rgb + top parts'. Parts only overlap in piles "
+                           "(volume fill, pile mode, or a USD scene with parts kept as in the scene)."))  # fmt: skip
+
         f = self.section("Cosmos Transfer")
         f.addRow("Resolution", self.radios("resolution", [("256", "256 (fast, ~3 min/clip)"),
                                                           ("480", "480 (sharp, ~36 min/clip)")]))  # fmt: skip
@@ -970,7 +981,7 @@ class MainWindow(QMainWindow):
     def update_source_state(self):
         demos = self.fields["source"][0]() == "demos"
         for title, box in self.sections.items():
-            box.setVisible(title not in (("Parts (CAD / STL folder)", "Scene", "Dataset") if demos
+            box.setVisible(title not in (("Parts (CAD / STL folder)", "Scene", "Dataset", "Pick training data") if demos
                                          else ("Training Data Conversion",)))  # fmt: skip
         self.demo_box.setVisible(demos)
         self.step_btns[0].setText("1 Import demos" if demos else "1 Generate (Isaac Sim)")
@@ -1500,6 +1511,13 @@ class MainWindow(QMainWindow):
 
         self.start(g.preview_command(s, config, out, g.isaaclab_python()), env,
                    "rendering preview (Isaac Sim starts, ~30 s)...", done, quiet=True)  # fmt: skip
+
+    def export_pick_coco(self):
+        s = self.settings()
+        if not (g.dataset_path(s) / "dataset.json").exists():
+            self.error(f"No dataset in {g.dataset_path(s)} yet; run step 1 (Generate) first.")
+            return
+        self.start(g.pick_export_command(s), dict(os.environ), f"exporting pick COCO ({s.name})...")
 
     def run_stages(self, stages: tuple[str, ...]):
         s = self.settings()

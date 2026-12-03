@@ -11,9 +11,11 @@ dataset:
   path_tracing_spp: 64
   rt_subframes: 8
   warmup_frames: 4
-  annotations: [depth, segmentation]
+  annotations: [depth, segmentation, stacking]
   edge_crease_angle: 30.0
   edge_depth_jump: 0.02
+  stacking_min_px: 50
+  stacking_min_fraction: 0.01
   min_visible_fraction: 0.05
   coco_segmentation: rle
 scene:

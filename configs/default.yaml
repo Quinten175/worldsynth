@@ -28,11 +28,13 @@ dataset:
   path_tracing_spp: 64
   rt_subframes: 8             # render subframes per frame (removes denoiser ghosting)
   warmup_frames: 4
-  annotations: [depth, segmentation, edges]  # extra outputs; add normals if needed. rgb, instance, semantic,
-                                      # boxes and poses are always written. depth, segmentation and edges feed the
-                                      # Cosmos controls (edges: geometry edges instead of Canny on the rgb render).
+  annotations: [depth, segmentation, edges, stacking]  # extra outputs; add normals if needed. rgb, instance,
+                                      # semantic, boxes and poses are always written. depth, segmentation and edges
+                                      # feed the Cosmos controls; stacking labels which parts lie on which (is_top).
   edge_crease_angle: 30.0             # [deg] normal bend drawn as an edge; lower = more creases
   edge_depth_jump: 0.02               # depth step drawn as an edge, relative to the nearer depth
+  stacking_min_px: 50                 # a part is covered when another hides >= this many of its pixels ...
+  stacking_min_fraction: 0.01         # ... and >= this share of it (smaller overlaps are edge pixels)
   min_visible_fraction: 0.05  # objects less visible than this are flagged ignore (iscrowd in COCO)
   coco_segmentation: rle      # rle (exact) | polygon
 

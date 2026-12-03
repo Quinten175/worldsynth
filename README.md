@@ -178,6 +178,25 @@ bash scripts/run_pipeline.sh --cad assets/lego --name lego_480 --clips 1 --res 4
 - **SSH:** the Spark password is asked once per run (`ssh-copy-id h@100.123.185.58` removes the prompt).
   `ISAACLAB_DIR` overrides the Isaac Lab checkout (default `../IsaacLab`).
 
+## Pick training data (which part is on top)
+
+With `stacking` in `dataset.annotations` (default) every part in every frame gets: `occluded_by` and `covers`
+(`{instance_id: pixels}`, only overlaps of at least `dataset.stacking_min_px` pixels and `stacking_min_fraction` of
+the part), `occluded_by_scene` (pixels hidden by unlabelled geometry such as a bin rim; does not count), `layer`
+(0 = nothing lies on it, n = covered only by parts of lower layers), `is_top` (layer 0) and `mask_amodal_rle` (the
+whole silhouette, hidden parts included, rasterized from the CAD mesh). Parts that only touch do not cover each other.
+
+Parts only overlap in piles (e.g. `volume_fill.enabled: true`, `scene.pile_mode: true`, `scene.physics_settle: true`,
+or a USD scene whose parts are kept as in the scene via **Parts in scene**, *keep*).
+
+- **See it:** Videos tab, an Isaac Sim (or Cosmos) clip, view **rgb + top parts**: TOP parts green, covered parts
+  orange to red by layer (L1, L2, ...) with the outline of their hidden part. Or
+  `scripts/visualize.py output/NAME --stacking --all --video` (writes `viz/stacking_rgb/`).
+- **Export:** Pipeline tab, **Pick training data**, **Export pick COCO**, or
+  `scripts/export_pick_coco.py output/NAME [--image_dir rgb rgb_cosmos]`: COCO with `<class>_top` and
+  `<class>_covered` (plus `is_top` and `layer` per annotation) in `annotations/coco_pick_<images>.json`, ready for
+  instance segmentation models (YOLO-seg, Mask R-CNN, ...).
+
 ## Recorded robot demos (Isaac Lab / Mimic HDF5)
 
 Demos recorded with Isaac Lab (teleop, Mimic `generate_dataset.py`) can go through Cosmos the same way, so a VLA can be
